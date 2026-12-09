@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: テストとビルド
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+
+    services:
+      mailpit:
+        image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d # v1.34.1
+        ports:
+          - 8025:8025
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: 依存パッケージのインストール
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScriptの型チェック
+        run: pnpm run check
+
+      - name: 単体・結合テスト（メール受信を含む）
+        env:
+          MAILPIT_URL: http://127.0.0.1:8025
+        run: pnpm test
+
+      - name: 本番ビルドとChromeでの利用者切り替えテスト
+        run: pnpm run test:c01-browser
+
+      - name: 回答Workerのビルド
+        run: pnpm exec wrangler deploy --dry-run --config workers/answer/wrangler.toml
+
+      - name: 取り込みWorkerのビルド
+        run: pnpm exec wrangler deploy --dry-run --config workers/ingest/wrangler.toml
+
+      - name: メールWorkerのビルド
+        run: pnpm exec wrangler deploy --dry-run --config workers/mail/wrangler.toml
