@@ -384,3 +384,13 @@ order by job_id, attempt, ordinal;
 ```
 
 `cache_read_tokens` が正なら、その呼び出しでキャッシュを再利用しています。0は実測で0トークン、`NULL` は未取得です。`cs_private.answer_model_usage` には質問ごとの全試行の取得分が集計されます。各項目の報告件数と呼び出し数を比べると、全件分を取得できたか分かります。
+
+
+
+https://github.com/user-attachments/assets/6740b769-4a0d-441d-8565-9361068bd481
+
+
+
+https://github.com/user-attachments/assets/2f5c73ef-55bf-4d90-a719-c0290dbdc957
+
+
