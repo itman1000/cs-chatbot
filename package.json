@@ -1,0 +1,48 @@
+{
+  "name": "cs-chatbot",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#pdfium-options": {
+      "node": "./workers/ingest/pdfium-node.ts",
+      "default": "./workers/ingest/pdfium-worker.ts"
+    }
+  },
+  "engines": {
+    "node": ">=24.10.0"
+  },
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
+    "test:c01-browser": "npm run build && node --test tests/browser/c01-switch.test.mjs",
+    "demo:host": "node examples/host.mjs",
+    "demo": "npm run build && node examples/demo.mjs",
+    "demo:live": "npm run build && node --env-file-if-exists=.env examples/demo.mjs --live",
+    "demo:openai": "npm run build && node --env-file-if-exists=.env examples/demo.mjs --openai"
+  },
+  "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "@supabase/supabase-js": "2.120.0",
+    "@xmldom/xmldom": "0.9.12",
+    "@zip.js/zip.js": "2.25.1",
+    "htmlparser2": "10.0.0",
+    "ipaddr.js": "2.2.0",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-to-string": "4.0.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "unpdf": "2.2.3"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@types/emscripten": "1.41.5",
+    "@types/node": "24",
+    "@types/react": "19.3.3",
+    "playwright-core": "1.65.2",
+    "typescript": "5.9.3",
+    "wrangler": "4.171.0"
+  }
+}

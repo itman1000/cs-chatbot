@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+.next/
+/next-env.d.ts
+out/
+.wrangler/
+.dev.vars
+.env
+.env.local
+*.tsbuildinfo
+supabase/.temp/
+/AGENTS.md
+/LLM_GUIDE.md

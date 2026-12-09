@@ -1,0 +1,217 @@
+:root {
+  --input-border: #6b837a;
+  --text-muted: #526961;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px/1.6 system-ui,
+    sans-serif;
+  color: #183835;
+  background: #fafcfb;
+}
+h1 {
+  font-size: 1.16rem;
+  margin: 0;
+}
+.chat {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+form {
+  padding: 14px 18px;
+  background: #fff;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d7e1de;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.admin button,
+a.button-link {
+  border: 1px solid #145d4e;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin button.secondary,
+a.button-link {
+  color: #245241;
+  background: #fff;
+  border-color: #a3b8ac;
+}
+a.button-link {
+  display: inline-block;
+  text-decoration: none;
+}
+button:focus-visible,
+a.button-link:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #508cda;
+  outline-offset: 2px;
+}
+.end {
+  border: 0;
+  color: #315a55;
+  background: transparent;
+  font-size: 0.8rem;
+}
+.log {
+  overflow: auto;
+  flex: 1;
+  padding: 0 16px 12px;
+  overflow-wrap: anywhere;
+}
+.intro {
+  color: #48665e;
+}
+.question,
+.answer {
+  white-space: pre-wrap;
+  border-radius: 10px;
+  padding: 10px 13px;
+}
+.question {
+  margin: 16px 0 8px 25px;
+  background: #ddefe9;
+}
+.answer {
+  margin: 0 18px 4px 0;
+  background: white;
+  border: 1px solid #dce6e2;
+}
+.search-citation {
+  color: #115c50;
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+small {
+  display: block;
+  color: var(--text-muted);
+}
+form {
+  border-top: 1px solid #d7e1de;
+}
+form label {
+  font-size: 0.85rem;
+}
+form div {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+form p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.handoff form p,
+.form-warning {
+  color: #7f4518;
+}
+textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  font: inherit;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  padding: 6px;
+}
+form button {
+  background: #125950;
+  color: #fff;
+  border: 0;
+  padding: 0 14px;
+  border-radius: 6px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.standalone {
+  padding: 8vh 8vw;
+}
+.not-found {
+  max-width: 38rem;
+  margin-inline: auto;
+  padding: clamp(3rem, 12vh, 8rem) 1.5rem;
+}
+.not-found h1 {
+  font-size: 1.5rem;
+}
+.chat .chat-support {
+  flex: none;
+  max-height: 28%;
+  overflow: auto;
+}
+.chat .chat-support:has(.handoff form) {
+  max-height: 65%;
+}
+:is(.chat, .test-chat):has(.chat-support:not([hidden]) .handoff form) > form,
+.chat-support:has(.handoff form) > .receipts,
+.chat-notice:empty {
+  display: none;
+}
+.receipts, .handoff {
+  padding: .4rem 1rem;
+  background: #fff;
+  border-top: 1px solid #d7e1de;
+}
+.receipts summary { cursor: pointer; font-size: .85rem; }
+.receipts ul { margin: .5rem 0; padding-inline-start: 1.4rem; }
+.chat-notice {
+  margin: 0;
+  padding: .3rem 1rem;
+  color: #7f4518;
+  font-size: .85rem;
+}
+.chat .jump-latest {
+  align-self: center;
+  border: 1px solid #99afa8;
+  border-radius: 6px;
+  color: #125950;
+  background: white;
+  padding: .2rem .65rem;
+}
+@media (max-height: 380px) {
+  .chat > header, .chat > form { padding: 5px 12px; }
+  .chat #question { height: 2.6rem; }
+}
+.handoff form { border: 0; padding: .3rem 0; }
+.handoff form label { display: block; margin-bottom: .45rem; }
+.handoff :is(textarea, input[type=email]) {
+  display: block; width: 100%; font: inherit; border: 1px solid var(--input-border);
+  border-radius: 6px; padding: .35rem;
+}
+.handoff .secondary { background: #fff; border: 1px solid #99afa8; color: #125950; border-radius: 6px; padding: .25rem .6rem; }
+.handoff .handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+.handoff .handoff-actions button {
+  min-height: 44px;
+  margin: 0;
+  padding: .35rem .75rem;
+  line-height: 1.4;
+  border-width: 1px;
+  border-style: solid;
+}
+.handoff-actions button[type=submit] { border-color: transparent; }
+.handoff p { margin: .2rem 0; font-size: .85rem; }

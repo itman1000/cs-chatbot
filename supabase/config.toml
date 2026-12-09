@@ -1,0 +1,5 @@
+project_id = "cs-chatbot"
+
+[functions.api]
+# Admin JWTs and installation credentials are checked separately in the handler.
+verify_jwt = false
