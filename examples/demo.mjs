@@ -30,7 +30,7 @@ if (live && ![process.env.OPENAI_API_KEY, process.env.ANTHROPIC_API_KEY, process
 const readers = live ? { pdf: pdfOcr(process.env), image: imageOcr(process.env) } : {};
 const root = resolve('out');
 await readFile(resolve(root, 'chat/index.html')).catch(() => {
-  throw new Error('先に npm run build を実行してください。');
+  throw new Error('先に pnpm run build を実行してください。');
 });
 const port = Number(process.env.HOST_PORT ?? 4100),
   uiPort = Number(process.env.WIDGET_PORT ?? 4101);
@@ -250,7 +250,7 @@ const fixtureAnswer = async (_model, input) => {
     }
   }
   if (src?.workbook || (!src && input.sources.some(s => s.workbook)))
-    return { kind: 'insufficient', text: 'Excel原本を分析するには、APIキーを設定して npm run demo:live でデモを起動してください。' };
+    return { kind: 'insufficient', text: 'Excel原本を分析するには、APIキーを設定して pnpm run demo:live でデモを起動してください。' };
   if (!src) return { kind: 'insufficient' };
   return {
     kind: 'answer',

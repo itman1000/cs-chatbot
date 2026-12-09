@@ -1,6 +1,7 @@
 {
   "name": "cs-chatbot",
   "private": true,
+  "packageManager": "pnpm@12.27.0",
   "type": "module",
   "imports": {
     "#pdfium-options": {
@@ -16,11 +17,11 @@
     "build": "next build --webpack",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.ts tests/*.test.mjs",
-    "test:c01-browser": "npm run build && node --test tests/browser/c01-switch.test.mjs",
+    "test:c01-browser": "pnpm run build && node --test tests/browser/c01-switch.test.mjs",
     "demo:host": "node examples/host.mjs",
-    "demo": "npm run build && node examples/demo.mjs",
-    "demo:live": "npm run build && node --env-file-if-exists=.env examples/demo.mjs --live",
-    "demo:openai": "npm run build && node --env-file-if-exists=.env examples/demo.mjs --openai"
+    "demo": "pnpm run build && node examples/demo.mjs",
+    "demo:live": "pnpm run build && node --env-file-if-exists=.env examples/demo.mjs --live",
+    "demo:openai": "pnpm run build && node --env-file-if-exists=.env examples/demo.mjs --openai"
   },
   "dependencies": {
     "@embedpdf/pdfium": "2.15.1",
