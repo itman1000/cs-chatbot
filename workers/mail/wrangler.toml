@@ -1,0 +1,24 @@
+name = "cs-chat-mail-worker"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[[queues.producers]]
+binding = "MAIL"
+queue = "cs-chat-mail"
+
+[[queues.consumers]]
+queue = "cs-chat-mail"
+max_concurrency = 1
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 5
+dead_letter_queue = "cs-chat-mail-dlq"
+
+[[queues.consumers]]
+queue = "cs-chat-mail-dlq"
+max_concurrency = 1
+max_batch_size = 1

@@ -1,0 +1,24 @@
+name = "cs-chat-import-worker"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[[queues.producers]]
+binding = "IMPORTS"
+queue = "cs-chat-imports"
+
+[[queues.consumers]]
+queue = "cs-chat-imports"
+max_concurrency = 1
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 5
+dead_letter_queue = "cs-chat-imports-dlq"
+
+[[queues.consumers]]
+queue = "cs-chat-imports-dlq"
+max_concurrency = 1
+max_batch_size = 1
