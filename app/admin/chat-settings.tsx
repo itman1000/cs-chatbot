@@ -104,7 +104,7 @@ export function ChatSettings({ bot, request }: { bot: string; request: AdminRequ
             </select>
           </label>
           <p>保存した設定は、その後に受け付けた質問と回答テストに適用されます。Sol・Astra・TerraはOpenAI、OpusはAnthropic、GeminiはGoogleのAPIキーを使います。</p>
-          {settings.demoModels?.live === false && <p>このデモでは模擬回答が表示されます。選んだモデルで回答を試すには、npm run demo:live でデモを起動してください。</p>}
+          {settings.demoModels?.live === false && <p>このデモでは模擬回答が表示されます。選んだモデルで回答を試すには、pnpm run demo:live でデモを起動してください。</p>}
           <label>
             検証失敗時の再試行モデル{retiredRetryModel && `（現在は${retiredRetryModel.label}）`}
             <select value={retiredRetryModel ? '' : retryModel} disabled={status !== 'ready'} onChange={e => {

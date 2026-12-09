@@ -12,11 +12,11 @@
 
 ## ローカルで試す
 
-Node.js 24.10以降を使い、プロジェクトのルートで実行します。
+Node.js 24.10以降と [pnpm 12.27.0](https://pnpm.io/installation) を用意し、プロジェクトのルートで実行します。
 
 ```sh
-npm ci
-npm run demo
+pnpm install --frozen-lockfile
+pnpm run demo
 ```
 
 1. ターミナルに表示された「設置先」（既定は `http://127.0.0.1:4100/`）を開き、「デモ用パスワード」でログインします。
@@ -30,13 +30,13 @@ npm run demo
 
 | コマンド | 用途 |
 | --- | --- |
-| `npm run demo` | 架空の資料・Webページと模擬回答で、利用者チャットや管理画面を試す。AIのAPIキーは不要 |
-| `npm run demo:live` | 実際の回答モデル、公開サイトの調査、一般Web検索、OCRを試す。用途に応じてAPIキーを設定する。|
-| `npm run dev` | Next.jsの開発サーバーで画面を確認する。ログインから回答まで一通り試すにはデモを使う |
+| `pnpm run demo` | 架空の資料・Webページと模擬回答で、利用者チャットや管理画面を試す。AIのAPIキーは不要 |
+| `pnpm run demo:live` | 実際の回答モデル、公開サイトの調査、一般Web検索、OCRを試す。用途に応じてAPIキーを設定する。|
+| `pnpm run dev` | Next.jsの開発サーバーで画面を確認する。ログインから回答まで一通り試すにはデモを使う |
 
 どちらのデモも、起動時に画面をビルドし、同じマイグレーションを適用したメモリ上のPostgreSQL（PGlite）を使います。キューはローカルで模擬し、原本もローカルに置きます。通知メールは標準で模擬配信です。Ctrl+Cで終了すると、追加した資料・原本・会話・設定は消えます。コードを変更したら、デモを再起動してログインし直してください。
 
-別のポートでデータを分けて試すには、別のターミナルで `HOST_PORT=4110 WIDGET_PORT=4111 npm run demo` を実行します。利用者のログインを両方で維持する場合は、別のブラウザプロファイルを使います。同じ作業フォルダーではビルド済みの画面ファイル（`out/`）を共有するため、旧版の画面も残す場合は別の作業フォルダーで起動してください。管理者用パスワードは `DEMO_ADMIN_PASSWORD` で固定できます。
+別のポートでデータを分けて試すには、別のターミナルで `HOST_PORT=4110 WIDGET_PORT=4111 pnpm run demo` を実行します。利用者のログインを両方で維持する場合は、別のブラウザプロファイルを使います。同じ作業フォルダーではビルド済みの画面ファイル（`out/`）を共有するため、旧版の画面も残す場合は別の作業フォルダーで起動してください。管理者用パスワードは `DEMO_ADMIN_PASSWORD` で固定できます。
 
 ## 資料を登録・更新する
 
@@ -128,7 +128,7 @@ PDFの本文はページごとに抽出します。本文を抽出できない�
 
 #### 通常デモで試す
 
-`npm run demo` で起動し、「回答テスト」か利用者チャットで、例ごとに新しい会話を開きます。
+`pnpm run demo` で起動し、「回答テスト」か利用者チャットで、例ごとに新しい会話を開きます。
 
 | 試す操作 | 確認できる回答 |
 | --- | --- |
@@ -202,20 +202,20 @@ PDFの本文はページごとに抽出します。本文を抽出できない�
 2. 別のターミナルでプロジェクトのルートに移動し、Mailpitを使う設定でデモを起動します。
 
    ```sh
-   MAILPIT_URL=http://127.0.0.1:8025 npm run demo
+   MAILPIT_URL=http://127.0.0.1:8025 pnpm run demo
    ```
 
 3. 設置先で質問を送り、「担当者に相談する」から架空の返信先と相談内容を送ります。[Mailpitの受信箱](http://127.0.0.1:8025/)で本文と返信先を確認します。メール内のリンクを開き、デモの管理者としてログインすると該当する依頼が開きます。
 4. 再送を試すには、Mailpitだけを停止して新しい相談を送ります。依頼の詳細に「送信失敗」が表示されたら、Mailpitを再起動して「メールを再送する」を押します。配信履歴に2回目の結果が追加され、受信箱でメールを確認できます。
 
-Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 npm test` を実行すると、メールの受信内容と、応答が途切れた場合の重複防止も検証できます。通常の `npm test` ではMailpitとの接続テストをスキップします。
+Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 pnpm test` を実行すると、メールの受信内容と、応答が途切れた場合の重複防止も検証できます。通常の `pnpm test` ではMailpitとの接続テストをスキップします。
 
 ## 会話設定を変更する
 
 ### 回答モデルを選ぶ
 
 1. ローカルで実APIを試す場合は、[環境設定のひな型](.env.example)を参考に、プロジェクト直下の `.env` に使うモデルのAPIキーを設定します。
-2. `npm run demo:live` で起動し、管理画面の「会話設定」で「回答モデル」を選びます。利用者チャットと回答テストの両方で、保存後に受け付けた質問から適用されます。
+2. `pnpm run demo:live` で起動し、管理画面の「会話設定」で「回答モデル」を選びます。利用者チャットと回答テストの両方で、保存後に受け付けた質問から適用されます。
 
 | 事業者 | 選べるモデル | APIキー |
 | --- | --- | --- |
@@ -288,7 +288,7 @@ Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 npm test` を実
    ```zsh
    read -rs 'INSTALLATION_KEY?4102用の連携キーを貼り付けてEnter > ' && echo
    export INSTALLATION_KEY
-   npm run demo:host
+   pnpm run demo:host
    ```
 
 4. 別のブラウザプロファイルやプライベートウィンドウで [2つ目の設置先](http://127.0.0.1:4102/) を開き、手順2のパスワードでログインします。「サポートに質問」から同じボットに質問できます。
@@ -312,7 +312,7 @@ Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 npm test` を実
 
 1. Supabaseに [マイグレーション](supabase/migrations/)をファイル名順に適用し、Edge Function `api` を配置します。マイグレーションで原本用の非公開Storageバケット `cs-text-originals` が作成されます。関数の認証設定にはリポジトリの [supabase/config.toml](supabase/config.toml) を使います。Supabaseが関数に用意する環境変数は公式ドキュメントで確認できます。[Edge Functionsの環境変数](https://supabase.com/docs/guides/functions/secrets)
 2. Cloudflareで回答用の `cs-chat-answers`、取り込み用の `cs-chat-imports`、メール用の `cs-chat-mail` と、それぞれ末尾に `-dlq` を付けたデッドレターキューを作成します。[回答Worker](workers/answer/wrangler.toml)・[取り込みWorker](workers/ingest/wrangler.toml)・[メールWorker](workers/mail/wrangler.toml)を配置します。
-3. `npm run build` で生成した `out/` をCloudflare Pagesで配信します。API・Worker・画面は同じ版を使います。設置先では既存のログインセッションを使ってHTTPSで中継します。同梱のデモ用ログインサーバーはループバック専用です。
+3. `pnpm run build` で生成した `out/` をCloudflare Pagesで配信します。Pages上でビルドする場合は、[ビルド環境変数](https://developers.cloudflare.com/pages/configuration/build-image/)の `NODE_VERSION` に24.10以降のNode.jsのバージョン、`PNPM_VERSION` に `12.27.0` を指定します。API・Worker・画面は同じ版を使います。設置先では既存のログインセッションを使ってHTTPSで中継します。同梱のデモ用ログインサーバーはループバック専用です。
 4. Supabase Authで管理者を招待し、リダイレクト許可リストに管理画面のURLとボット指定付きのURLパターンを登録します。配信先が `https://chat.example.com` なら `https://chat.example.com/admin/` と `https://chat.example.com/admin/\?bot=*` です。`\?` はURLの疑問符そのものに一致します。[SupabaseのリダイレクトURL設定](https://supabase.com/docs/guides/auth/redirect-urls)
 
 通常キューの同時実行上限は、既定で回答4・取り込み1・メール1です。デッドレターキューは各1です。上限はキューを使う全ボットで共有します。変更する場合は、対象Workerの `wrangler.toml` で `[[queues.consumers]]` の `max_concurrency` を変更し、Workerを再デプロイします。
@@ -358,15 +358,15 @@ Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 npm test` を実
 | `workers/answer/`、`workers/ingest/`、`workers/mail/` | 回答生成、原本の取り込み、通知メールの処理。定期処理で未処理のジョブを回収する |
 
 ```sh
-npm run check
-npm test
-npm run build
-npx wrangler deploy --dry-run --config workers/answer/wrangler.toml
-npx wrangler deploy --dry-run --config workers/ingest/wrangler.toml
-npx wrangler deploy --dry-run --config workers/mail/wrangler.toml
+pnpm run check
+pnpm test
+pnpm run build
+pnpm exec wrangler deploy --dry-run --config workers/answer/wrangler.toml
+pnpm exec wrangler deploy --dry-run --config workers/ingest/wrangler.toml
+pnpm exec wrangler deploy --dry-run --config workers/mail/wrangler.toml
 ```
 
-自動テストでは、利用者と管理者の権限、中継API、質問・配信の重複防止、資料の版と出典、回答処理の再試行、会話の終了・削除などを確認します。AIやメール配信事業者のAPIは模擬します。利用者の切り替えを画面で検証するには、Google Chromeを用意して `npm run test:c01-browser` を実行します。[受け入れテスト仕様書](受け入れテスト仕様書.md)・[利用者切替と保存期限の試験手順](受け入れテスト仕様書.md#利用者切替と保存期限の試験手順)
+自動テストでは、利用者と管理者の権限、中継API、質問・配信の重複防止、資料の版と出典、回答処理の再試行、会話の終了・削除などを確認します。AIやメール配信事業者のAPIは模擬します。利用者の切り替えを画面で検証するには、Google Chromeを用意して `pnpm run test:c01-browser` を実行します。[受け入れテスト仕様書](受け入れテスト仕様書.md)・[利用者切替と保存期限の試験手順](受け入れテスト仕様書.md#利用者切替と保存期限の試験手順)
 
 ### プロンプトキャッシュの利用量を確認する
 
