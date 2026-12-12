@@ -60,7 +60,7 @@ function paragraphStyles(root: Element | undefined, word: string) {
 
 const ignored = new Set(['pPr', 'rPr', 'sdtPr', 'sectPr', 'tcPr', 'del', 'moveFrom', 'instrText', 'delText']);
 const unsupported = new Set(['object', 'altChunk', 'sym']);
-type Context = { story: WordPart; details: Section[]; prefix: string; insideNote: boolean };
+type Context = { story: WordPart; details: Section[]; prefix: string; prefixEn?: string; insideNote: boolean };
 type Emit = (text: string, level?: number, sectionEnd?: Element) => void;
 
 export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, progress?: WordImageProgress) {
@@ -79,12 +79,13 @@ export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, p
       const counts = { footnote: 0, endnote: 0, figure: 0, nestedTable: 0 };
       let detailCount = 0, detailLength = 0;
 
-      async function detail(ctx: Context, label: string, read: (nested: Context) => Promise<string>) {
+      async function detail(ctx: Context, label: string, labelEn: string, read: (nested: Context) => Promise<string>) {
         if (++detailCount > 512) throw new InvalidOriginal('too_many_sections');
         const location = ctx.prefix ? ctx.prefix + ' › ' + label : label;
-        const part = { location, text: '' };
+        const locationEn = ctx.prefixEn ? ctx.prefixEn + ' › ' + labelEn : labelEn;
+        const part = { location, locationEn, text: '' };
         ctx.details.push(part);
-        part.text = await read({ ...ctx, prefix: location });
+        part.text = await read({ ...ctx, prefix: location, prefixEn: locationEn });
         if (!part.text.trim()) return invalid();
         detailLength += part.text.length;
         if (detailLength > 512 * 4000 * 2) return tooComplex();
@@ -118,7 +119,7 @@ export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, p
         const label = (kind === 'footnote' ? '脚注' : '文末脚注') + ++counts[kind];
         usedNotes.set(key, label);
         const story = notes.story;
-        return detail(ctx, label, async sub =>
+        return detail(ctx, label, (kind === 'footnote' ? 'Footnote ' : 'Endnote ') + counts[kind], async sub =>
           await fragment(entry, { ...sub, story, insideNote: true }, depth + 1) || '（本文なし）');
       }
       function skipped(el: Element) {
@@ -141,7 +142,7 @@ export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, p
           switch (el.localName) {
             case 'drawing': case 'pict':
               if (hiddenWordFigure(el)) return;
-              runs.push(await detail(ctx, '図' + ++counts.figure, sub =>
+              runs.push(await detail(ctx, '図' + ++counts.figure, 'Figure ' + counts.figure, sub =>
                 figureText(el, ctx.story, box => fragment(box, sub, depth + 1))));
               return;
             case 'footnoteReference': case 'endnoteReference':
@@ -170,7 +171,7 @@ export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, p
         }
         if (el.namespaceURI === word && el.localName === 'tbl') {
           const render = (sub: Context) => wordTable(el, tc => fragment(tc, sub, depth + 2, true));
-          const text = inCell ? await detail(ctx, '入れ子表' + ++counts.nestedTable,
+          const text = inCell ? await detail(ctx, '入れ子表' + ++counts.nestedTable, 'Nested table ' + counts.nestedTable,
             async sub => await render(sub) || '（空の表）') : await render(ctx);
           emit(text);
           return;
@@ -189,8 +190,13 @@ export async function readWordSections(bytes: Uint8Array, imageOcr?: ImageOcr, p
       const context: Context = { story: { path: owner, rels }, details: [], prefix: '', insideNote: false };
       let location = '本文', paragraphs: string[] = [], details: Section[] = [];
       function flush() {
-        if (paragraphs.length) sections.push({ location, text: paragraphs.join('\n\n') });
-        for (const part of details) sections.push({ location: location + ' › ' + part.location, text: part.text });
+        const locationEn = headings.length ? location : 'Body';
+        if (paragraphs.length) sections.push({ location, ...(!headings.length && { locationEn }), text: paragraphs.join('\n\n') });
+        for (const part of details) sections.push({
+          location: location + ' › ' + part.location,
+          locationEn: locationEn + ' › ' + (part.locationEn ?? part.location),
+          text: part.text,
+        });
         if (bodySections + sections.length > 512) throw new InvalidOriginal('too_many_sections');
         paragraphs = [];
         details = [];

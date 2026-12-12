@@ -1,0 +1,46 @@
+浦灯の宿 / Urabi Inn　最終評価用設問
+各IDを新しい会話で開始し、該当する言語の「」内だけを送信します。L08の2通は同じ会話で送ります。
+
+L01
+日本語「7月8日到着、10日出発で庭側の素泊まり1室に2人で泊まります。9日と10日の朝は2人とも朝食を取り、9日の日付の朝食券1枚だけを9日に使います。他の利用はありません。宿泊代と朝食の自己負担、それに合計はいくらですか？」
+英語「Two of us are sharing one room-only Garden room, arriving July 8 and leaving July 10. Both of us will have breakfast on July 9 and 10. We'll use our only voucher, dated July 9, on July 9. There are no other extras. What are the lodging charge, out-of-pocket breakfast charge and total?」
+
+L02
+日本語「公式サイトで庭側の素泊まり1室を7月7日到着、9日出発で取りました。7月6日18時01分（宿の現地時刻）に最後の1泊だけを外し、最初の1泊は残します。いつが無料取消の締切で、今回の取消料と残る宿泊代を合わせていくらですか？」
+英語「I booked one room-only Garden room on the inn's website from July 7 to July 9. At 18:01 local time on July 6 I'm removing just the final night and keeping the first. When was the free cancellation deadline for that night, and what's the total of the cancellation fee and remaining lodging charge?」
+
+L03
+日本語「1室で連泊中です。明日はドア前でタオルだけ交換してほしくて、あさっては部屋の整え清掃も希望します。タオル交換で清掃予約も入りますか？ あさっての清掃はいつまでにどこに頼み、希望どおり実施されたらこの2日分の追加料金はいくらですか？」
+英語「We're staying in one room. Tomorrow we'd like just a doorstep towel exchange, and the day after we'd like a room refresh. Does asking for towels book the refresh too? Where and by when should we request the refresh for the day after tomorrow, and what will the two days of services cost if provided as requested?」
+
+L04
+日本語「到着日の19時半にフロントから夜間到着票を受け取りました。宿に着くのは同じ日の22時半です。どの入口で、何を使い、誰にどの番号を伝えれば入れますか？」
+英語「The front desk gave me a late arrival slip at 19:30 on arrival day. I'll reach the inn at 22:30 that same day. Which entrance and device should I use, and which number do I give to whom?」
+
+L05
+日本語「一つ目の予約の出発日と二つ目の到着日は同じです。どちらも庭側ですが、最初の部屋は203号室、次は205号室です。鍵を持ったまま連泊できますか？ 移動日の鍵の返却と次の受け取りの時刻を教えてください。」
+英語「My first booking ends on the day my second begins. Both bookings are Garden rooms, but the first is room 203 and the next is 205. Can I keep the key between bookings? When must I return it, and when can I collect the next one on moving day?」
+
+L06
+日本語「空室待ちのご案内を16時10分に受け取りました。通知を読んだだけで、今は16時45分です。その間に何も確定していません。予約番号や順番は今どうなっていますか？ また待ちたい場合の手順も教えてください。」
+英語「My waitlist offer arrived at 16:10. I only read the notification. It's now 16:45 and I haven't confirmed anything. Do I have a booking number or my original place in line? What do I do if I want to wait again?」
+
+L07
+日本語「到着前日にスーツケースを宅配で送りたいです。事前にフロントへ連絡し、伝票には宿泊者名と到着日を書きました。着払いのまま受け取ってもらえますか？ どう変えれば条件を満たせますか？」
+英語「I want a suitcase delivered the day before I arrive. I've contacted the front desk and written my name as the guest and my arrival date on the label. Will the inn accept it with postage due? What should I change to meet the requirements?」
+
+L08 1通目
+日本語「精算前です。宿泊代と、宿で直接支払う追加分の領収書が要ります。宿で両方の分を出せますか？ どこで受け取ればよいか、必要なら条件を聞いてください。」
+英語「We haven't settled the bill yet. I need receipts for the lodging and for extras that I'll pay directly at the inn. Can the inn issue both? Where should I get them? Please ask if you need any details.」
+
+L08 2通目
+日本語「宿泊代だけ予約サイトで支払い済みです。この場合、それぞれ誰が発行しますか？ 宿泊代を宿の精算書にも載せられますか？」
+英語「Only the lodging was prepaid on the booking site. Who issues each receipt in this case? Can the lodging also be included on the inn's statement?」
+
+L09
+日本語「団体枠で10室を押さえ、1室だけ減らしたいです。手元には『団体枠』とだけ表示されています。無料で変更できる期限と、その後の正確な取消料率は何ですか？ 今ある情報で決まらない場合、誰のどの書類のどこを見ますか？」
+英語「We have ten rooms in a group allotment and want to drop one. All I can see is “Group allotment”. What's our free change deadline and the exact cancellation percentage after it? If this information isn't enough, whose document and which entry should I check?」
+
+L10
+日本語「今日泊まる部屋の空室待ち通知が19時42分に来ました。今は20時07分で、まだ確定操作をしていません。到着は22時半、夜間到着票もありません。まだこの部屋を予約できますか？ 今する予約操作と、今夜の入館について確かめることを教えてください。」
+英語「A waitlist offer for tonight arrived at 19:42. It's now 20:07 and I haven't confirmed it yet. I'll arrive at 22:30 and have no late arrival slip. Can I still book the offered room? What should I do now to reserve it, and what should I check about getting in tonight?」

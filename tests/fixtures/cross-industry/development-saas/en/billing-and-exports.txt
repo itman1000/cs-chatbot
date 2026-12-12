@@ -1,0 +1,17 @@
+# Kazaori Works billing and exports
+
+## Monthly charge
+
+The standard monthly charge per organization is 3,200 yen plus 460 yen for each editor seat above the two included seats. Prices include tax. The seat count at exactly 18:00 Japan time on the 20th of the month sets the charge for that same calendar month. Reducing seats after that point does not recalculate the month's charge or generate a prorated refund. The count is taken again under the same rule the following month.
+
+## Counting exports
+
+A successful file export issues a receipt number. Usage is the number of distinct receipt numbers issued in a workroom during a calendar month in Japan time. Downloading the same receipt again, previewing a file and failed exports do not consume additional uses.
+
+## Workroom export allowance
+
+Each workroom on the standard contract gets 40 exports per month. Unused capacity cannot be transferred between workrooms. Once a workroom reaches its limit, it stops accepting new exports. There is no overage charge. Each workroom's allowance resets at midnight Japan time on the first day of the next month.
+
+## Export receipt retention
+
+On a standard contract, a file can be downloaded again from its receipt for 12 days from issue. For an organization marked “Custom retention”, the number of days in its signed order form takes precedence. The flag does not show the duration. The organization's contract contact can check “Receipt retention days” on the order form.

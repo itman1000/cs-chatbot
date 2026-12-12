@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFixture } from './support/fixture-file.ts';
 import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js/index-native.js';
 import { readFixtureRateRows } from '../examples/fixture-rate-rows.ts';
 import { extractSections } from '../workers/ingest/ingest.ts';
@@ -73,7 +73,7 @@ test('XLSX取り込みでは定型の料金表でもセルを保存せず、非�
     { location: '日別', text: '回答時にExcel原本を参照します。' },
     { location: '参考', text: '回答時にExcel原本を参照します。' },
   ]);
-  await assert.rejects(extractSections(await readFile(new URL('./fixtures/配送先変更手順.docx', import.meta.url)), '料金表.xlsx'), /invalid_xlsx/);
+  await assert.rejects(extractSections(await readFixture('配送先変更手順.docx'), '料金表.xlsx'), /invalid_xlsx/);
 });
 
 test('無料デモの料金照合は共有文字列・インライン文字・表示シートの実セル位置と日付方式を保つ', async () => {
@@ -111,7 +111,7 @@ test('Excelの金額を確定できない数式・結合・空欄や別形式の
     /xlsx_layout/,
   );
   await assert.rejects(
-    readFixtureRateRows(await readFile(new URL('./fixtures/配送先変更手順.docx', import.meta.url))),
+    readFixtureRateRows(await readFixture('配送先変更手順.docx')),
     /invalid_xlsx/,
   );
 });

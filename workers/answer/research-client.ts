@@ -1,6 +1,6 @@
 import type { StartModelCall } from './model-calls.ts';
 import { requestSignal, timeLeft } from '../../supabase/functions/_shared/deadline.ts';
-import { publicSearchTerms, searchUrl, type CheckedSearchUrl, type SearchHit, type SearchPage } from '../../supabase/functions/_shared/web-research.ts';
+import { searchTermFilter, searchUrl, type CheckedSearchUrl, type SearchHit, type SearchPage, type SearchTurn } from '../../supabase/functions/_shared/web-research.ts';
 import type { Rpc } from '../../supabase/functions/_shared/db.ts';
 import type { ReadPage, SearchPages } from './answer.ts';
 
@@ -46,10 +46,11 @@ export type SearchWeb = (terms: string[], startCall: StartModelCall, deadline?: 
 
 export function generalSearch(rpc: Rpc, lookup: SearchWeb, read: ReturnType<typeof researchClient>['readResults']): SearchPages {
   return async (job, token, terms, startCall, deadline, goal, targets, ownership, readCitedBodies) => {
-    const questions = await rpc<string[] | null>('cs_web_search_context', { job, token }, { deadline, signal: ownership });
-    if (!questions) return [];
-    const words = publicSearchTerms(terms, questions, targets ? 8 : 4);
-    const focus = targets?.map(target => publicSearchTerms(target, questions)).filter(target => target.length);
+    const history = await rpc<SearchTurn[] | null>('cs_web_search_history', { job, token }, { deadline, signal: ownership });
+    if (!history) return [];
+    const filterTerms = searchTermFilter(history);
+    const words = filterTerms(terms, targets ? 8 : 4);
+    const focus = targets?.map(target => filterTerms(target)).filter(target => target.length);
     if (focus ? !focus.length : !words.length) return [];
     ownership?.throwIfAborted();
     if (deadline !== undefined) timeLeft(deadline);

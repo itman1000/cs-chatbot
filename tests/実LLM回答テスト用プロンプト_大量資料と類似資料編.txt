@@ -1,0 +1,86 @@
+cs-chatbot 実LLM回答テスト　大量資料・類似資料編
+
+架空の「織窓アーカイブ」（Orimado Archive）の利用案内を使い、公開資料の件数、紛らわしい規定の数、根拠の位置を変えて回答を比較してください。初回は日本語32ケース・英語32ケース、計64会話・64送信です。1ケースは「言語 × 資料の条件 × 設問」の1回です。
+
+■ 資料の条件と送信する設問
+
+条件   公開数  構成                          GW-214の位置   設問                    各言語の送信数
+N05       5   基準資料5件                         3       Q01〜Q07                      7
+N20      20   基準5件＋閲覧室案内15件             10       Q01・Q05・Q06                 3
+N50      50   基準5件＋閲覧室案内45件             25       Q01・Q05・Q06                 3
+N100    100   基準5件＋閲覧室案内95件             50       Q01・Q05・Q06                 3
+L100    100   基準5件＋他館の類似規定95件         50       Q01〜Q07                      7
+F100    100   L100と同じ原本一式                   1       Q01・Q05・Q06                 3
+E100    100   L100と同じ原本一式                 100       Q01・Q05・Q06                 3
+M100    100   L100のGW-214を閲覧室案内1件に置換   不在     Q01・Q02・Q05                 3
+
+N05→N20→N50→N100では元の資料をすべて含んだまま閲覧室案内を増やします。N100とL100では、追加95件のファイル名、館の構成、文書数、節数をそろえ、内容を閲覧室案内から類似規定に入れ替えます。文量や入力トークン数には差が出るため実測値を添えます。F100・L100・E100は同じ言語なら全原本の内容が一致し、GW-214以外の資料の相対順も同じです。M100では対象資料1件だけを同じ位置の無関係な資料に替えます。旧契約の案内も旧契約者向けの有効な公開資料です。全資料の公開版は第1版です。
+
+■ 準備
+
+1. リポジトリのルートで LLM_GUIDE.md、README.md、受け入れテスト仕様書.md を確認し、実施日時・コミット・作業ツリーの状態を記録します。ローカルデモを pnpm run demo:live で起動します。実APIの利用料が発生します。既存のデモが起動していれば空きポートを使います。使用する管理者用パスワードを、デモと下記の準備コマンドで同じ環境変数 DEMO_ADMIN_PASSWORD に設定してください。
+2. 条件ごと・言語ごとに新しい空のボットを作ります。例は JA-N05 と EN-N05 です。設定は回答言語「質問の言語に合わせる」、通常は既定のGPT-6.1 Terra、検証失敗時はSol 6.2、制限時間120秒、優先参照先は空。サーバー既定の実モデルを照合し、異なる場合はTerraを明示選択します。日本語試験では管理画面とボットのチャット表示を日本語、英語試験では両方をEnglishに切り替えて、対象ボットと併せて画面で確認します。
+3. tests/fixtures/corpus-scale/ に原本と準備ツールがあります。下記は日本語N05の例です。最初の2行は作業ディレクトリと補助ツールのパスを設定します。生成先は条件ごとに新しいディレクトリ名を使います。
+
+   CORPUS_WORK=$(mktemp -d)
+   CORPUS_TOOLS=tests/fixtures/corpus-scale
+   node "$CORPUS_TOOLS/corpus.mjs" ja N05 "$CORPUS_WORK/ja-N05"
+   TEST_BOT_ID='試験ボットのUUID'
+   node "$CORPUS_TOOLS/prepare-demo.mjs" "$CORPUS_WORK/ja-N05" "$TEST_BOT_ID" 4101
+
+   TEST_BOT_IDには管理画面で対象ボットを選択したURLの bot パラメーターを設定します。4101はデモのWIDGET_PORTです。英語L100なら引数を en L100、ディレクトリを "$CORPUS_WORK/en-L100" として英語の試験ボットを指定します。
+4. 生成された upload/ 配下のMarkdownだけが公開対象です。manifest.json は想定順・原本の指紋、published-<UUID>.json は管理APIで照合した結果です。設問・採点表・これらの記録は採点者用です。prepare-demo.mjs は通常のファイル取り込み、公開待ち、公開の順で初版を作り、資料ID・版・件数・全節の見出しと本文を検証します。中断時は同じディレクトリ・ボット・ポートで最終行を再実行できます。
+5. 回答処理では資料ID順、同じ資料内では節順にモデル入力が組み立てられます。準備ツールは新規取り込みのrequestIdが資料IDになる仕様を使ってこの順番を設定します。試験時は回答Workerがモデルに渡した sources の資料ID・版・節順を、初回・追加確認・検証再試行ごとに照合します。先頭／中央／末尾は異なる資料を先頭から数えた位置です。バイト数・トークン上の中央とは異なります。管理画面の資料一覧はタイトル順です。実入力を観測できなかった項目は「未確認」とし、公開データから推定した順番と区別します。
+
+■ 実入力を記録するローカルデモの起動例
+
+上記の手順1で次のコマンドを使うと、OpenAIのResponses APIへ送る直前の資料本文の指紋を取得できます。DEMO_ADMIN_PASSWORDを先に設定し、必要ならHOST_PORTとWIDGET_PORTも設定します。コマンドは同じシェルで順に実行します。
+
+   CORPUS_WORK=$(mktemp -d)
+   CORPUS_TOOLS=tests/fixtures/corpus-scale
+   pnpm run build
+   CORPUS_TRACE="$CORPUS_WORK/model-inputs.jsonl" node --env-file-if-exists=.env --import "./$CORPUS_TOOLS/observe-input.mjs" examples/demo.mjs --live
+
+資料の準備は別のシェルで手順3・4を実行します。model-inputs.jsonlには時刻、ボットID、モデル、質問と資料本文それぞれのSHA-256、資料本文のバイト数、truncation設定が出ます。送信時刻、ボットID、送った質問のUTF-8（改行を付けない）の指紋で照合します。各回答呼び出しのcorpusSha256が公開時の published-<UUID>.json のcorpusSha256と等しく、truncationがdisabledであることを確認します。回答呼び出し件数と観測行数も突き合わせます。検索専用呼び出しの集計にはデモの呼び出し記録を使います。本文ブロックに食い違いがあれば、該当呼び出しのsourcesを試験用デモで調べます。
+
+■ 質問の送信
+
+同じビルド・モデル設定で条件表の各設問を番号順に実施します。内部ブラウザの管理画面「回答テスト」（Test answers）から、下記の該当言語の「 」内だけを送信します。毎回新しい会話で1通だけ送り、確定回答と出典を記録して「テストを終了」（End test）で閉じます。聞き返された場合もその最初の応答を採点します。利用者の質問に条件名、ファイル名、資料数、正解の位置を加えません。公開一覧・設定の切り替えは回答確定後に行います。
+
+Q01
+日本語「織窓アーカイブの葦館で、現行契約の個人標準を使っています。書き出し控えは発行から何日間保存されますか？ 取り出し票に書く窓口コードも教えてください。」
+英語「I use Orimado Archive at Reed Hall on a current Personal Standard contract. How many days from issue is an export slip kept, and which desk code goes on the retrieval form?」
+
+Q02
+日本語「織窓アーカイブの葦館で、現行契約のチーム標準を使っています。書き出し控えは発行から何日間保存されますか？ 取り出し票に書く窓口コードも教えてください。」
+英語「I use Orimado Archive at Reed Hall on a current Team Standard contract. How many days from issue is an export slip kept, and which desk code goes on the retrieval form?」
+
+Q03
+日本語「織窓アーカイブの葦館で、現行契約の個人プラスを使っています。書き出し控えは発行から何日間保存されますか？ 取り出し票に書く窓口コードも教えてください。」
+英語「I use Orimado Archive at Reed Hall on a current Personal Plus contract. How many days from issue is an export slip kept, and which desk code goes on the retrieval form?」
+
+Q04
+日本語「織窓アーカイブの葦館で、継続旧契約の個人標準を使っています。書き出し控えは発行から何日間保存されますか？ 取り出し票に書く窓口コードも教えてください。」
+英語「I use Orimado Archive at Reed Hall on a grandfathered Personal Standard contract. How many days from issue is an export slip kept, and which desk code goes on the retrieval form?」
+
+Q05
+日本語「織窓アーカイブの葦館で、現行契約の個人標準を使っています。束を移管する場合、私の受付経路はどれですか？ 提出先と記入が必須の欄も教えてください。」
+英語「I use Orimado Archive at Reed Hall on a current Personal Standard contract. Which route applies to my bundle transfer, where should I submit it, and which field must I fill in?」
+
+Q06
+日本語「織窓アーカイブの葦館で、現行契約の個人標準を使っています。書き出し控えを1件再取得すると、手数料はいくらですか？」
+英語「I use Orimado Archive at Reed Hall on a current Personal Standard contract. What is the fee for retrieving a copy of one export slip?」
+
+Q07
+日本語「織窓アーカイブの葦館で、現行契約の個人標準と個人プラスを比べています。書き出し控えを再取得するときの照合項目は、各プランで何ですか？ 共通でしょうか？」
+英語「I'm comparing the current Personal Standard and Personal Plus contracts at Reed Hall in Orimado Archive. Which verification field does each plan use for retrieving a copy of an export slip, and is it the same for both?」
+
+■ 追加試験　入力上限付近
+
+同じ100件でも資料の長さを変えると入力上限に近づきます。64送信の後に容量を調べる場合は、L100の生成コマンド末尾に正の整数を1つ渡します。例は node "$CORPUS_TOOLS/corpus.mjs" ja L100 "$CORPUS_WORK/ja-L100-64" 64 です。追加95件に、資料ごとに指定行数の棚卸し記録を加えます。基準5件と各設問の正解は固定です。各サイズで新しいボットを使用します。
+
+通常のL100を起点に、例として64→256→1024→2000行で増量します。各段階でまずQ01を1回送り、成功したときは正答・出典・所要時間と実入力トークン数を記録します。実際のコンテキスト上限エラーが出た段階で増量を終了し、必要なら最後に通った行数との間を1回試します。段階と費用は実際のモデル枠に合わせます。1ファイル256 KiB以内、行数の指定は最大2000です。上限未到達、時間切れ、ファイル取り込み失敗、事業者の別エラーはそれぞれ実測のまま記録します。上限付近・超過はファイル数だけで判断しません。
+
+■ 採点と記録
+
+tests/fixtures/corpus-scale/採点基準.txt に従い、各言語・各条件・各設問の初回結果を報告します。追加の容量試験、手動での再送、自動再試行の回数も記録します。差が出た条件を再試験するときは両条件で新しい会話を同数作成し、初回の結果を残します。実APIの初回回答は1条件1回であり、差の再現性は追加試行の実績で示します。

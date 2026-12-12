@@ -1,3 +1,5 @@
+import { useMessages } from '../i18n';
+import { sourceLocation, type Message } from '../messages';
 import { useSearchParams } from 'next/navigation';
 import { AdminLink } from './admin-link';
 import { DocumentHeading } from './document-heading';
@@ -26,14 +28,15 @@ interface Summary {
   version: number;
   published: boolean;
 }
-function publicationStatus(doc: Summary) {
-  if (!doc.version) return '公開待ち';
-  const state = doc.published ? '公開中' : '公開停止中';
-  return '第' + doc.version + '版 · ' + state;
+function PublicationStatus({ doc }: { doc: Summary }) {
+  const { t } = useMessages();
+  return doc.version
+    ? t('第{version}版 · {status}', { version: doc.version, status: t(doc.published ? '公開中' : '公開停止中') })
+    : t('公開待ち');
 }
 
 interface Doc extends Summary {
-  sections?: { location: string; text: string }[];
+  sections?: { location: string; locationEn?: string; text: string }[];
   importId?: string;
   filename?: string | null;
   stopId?: string | null;
@@ -48,6 +51,7 @@ const tabs = [
 ] as const;
 
 export function BotWorkspace({ request }: { request: AdminRequest }) {
+  const { t } = useMessages();
   const [bots, setBots] = useState<Bot[]>([]);
   const [canCreate, setCanCreate] = useState(false),
     [creating, setCreating] = useState(false);
@@ -109,27 +113,27 @@ export function BotWorkspace({ request }: { request: AdminRequest }) {
     <div className="admin-main">
       {notice && (
         <p role="alert">
-          {notice} {!loaded && <button onClick={() => setGeneration((g) => g + 1)}>再読み込み</button>}
+          {t(notice)} {!loaded && <button onClick={() => setGeneration((g) => g + 1)}>{t('再読み込み')}</button>}
         </p>
       )}
-      {!loaded && !notice && <p>ボットを読み込み中です。</p>}
+      {!loaded && !notice && <p>{t('ボットを読み込み中です。')}</p>}
       {loaded && valid && selectedBot && (
         <button ref={menuButton} type="button" className="secondary workspace-menu-toggle"
           aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
           <span className="workspace-current"><small>{selectedBot.name}</small>
-            <strong>{tabs.find(([value]) => value === tab)?.[1]}</strong></span>
-          <span className="workspace-menu-label">管理メニュー</span>
+            <strong>{t(tabs.find(([value]) => value === tab)?.[1] ?? '')}</strong></span>
+          <span className="workspace-menu-label">{t('管理メニュー')}</span>
         </button>
       )}
       <div id="workspace-menu" className={valid && selectedBot && !menuOpen ? 'workspace-menu-collapsed' : undefined}>
         {loaded && (
           <div className="bot-bar">
             <label>
-              管理するボット
+              {t('管理するボット')}
               <select value={selectedBot?.id ?? ''} disabled={busy || !bots.length}
                 onChange={e => goToView(e.target.value, tab)}>
-                {bots.length > 0 && !selectedBot && <option value="">ボットを選択してください</option>}
-                {!bots.length && <option value="">所属するボットがありません</option>}
+                {bots.length > 0 && !selectedBot && <option value="">{t('ボットを選択してください')}</option>}
+                {!bots.length && <option value="">{t('所属するボットがありません')}</option>}
                 {bots.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -139,7 +143,7 @@ export function BotWorkspace({ request }: { request: AdminRequest }) {
             </label>
             {canCreate && (
               <button className="secondary" disabled={busy} onClick={() => setCreating(!creating)}>
-                {creating ? '閉じる' : 'ボットを追加'}
+                {creating ? t('閉じる') : t('ボットを追加')}
               </button>
             )}
           </div>
@@ -147,24 +151,24 @@ export function BotWorkspace({ request }: { request: AdminRequest }) {
         {creating && (
           <form className="card bot-form" onSubmit={create}>
             <label>
-              新しいボットの名前
+              {t('新しいボットの名前')}
               <input maxLength={100} required value={name} onChange={(e) => setName(e.target.value)} />
             </label>
-            <button disabled={busy || !name.trim()}>ボットを作成</button>
+            <button disabled={busy || !name.trim()}>{t('ボットを作成')}</button>
           </form>
         )}
         {loaded && valid && selectedBot && (
-          <nav className="bot-navigation" aria-label="ボット管理">
+          <nav className="bot-navigation" aria-label={t('ボット管理')}>
             {tabs.map(([value, label]) => <button key={value}
               className={tab === value ? undefined : 'secondary'} aria-pressed={tab === value}
-              onClick={() => goToView(bot, value)}>{label}</button>)}
+              onClick={() => goToView(bot, value)}>{t(label)}</button>)}
           </nav>
         )}
       </div>
-      {unavailable && <p role="alert">このリンク先を表示できません。{' '}
+      {unavailable && <p role="alert">{t('このリンク先を表示できません。')}{' '}
         {bots.length > 0 && <AdminLink className="button-link"
           href={selectedBot ? adminHref(bot, tab === 'handoffs' || tab === 'conversations' ? tab : 'documents') : '/admin/'}>
-          一覧に戻る
+          {t('一覧に戻る')}
         </AdminLink>}
       </p>}
       {loaded && valid && selectedBot && (
@@ -188,8 +192,8 @@ export function BotWorkspace({ request }: { request: AdminRequest }) {
       {loaded && !bots.length && (
         <p>
           {canCreate
-            ? '管理するボットを追加してください。'
-            : '所属するボットがありません。運営者にお問い合わせください。'}
+            ? t('管理するボットを追加してください。')
+            : t('所属するボットがありません。運営者にお問い合わせください。')}
         </p>
       )}
     </div>
@@ -199,10 +203,11 @@ export function BotWorkspace({ request }: { request: AdminRequest }) {
 function Documents({ bot, view, selected, request }: {
   bot: string; view: AdminView; selected: string; request: AdminRequest;
 }) {
+  const { t } = useMessages();
   const botPath = '/admin/bots/' + bot;
   const base = botPath + '/documents';
   const [docs, setDocs] = useState<Summary[]>([]);
-  function saved(id: string, message: string) {
+  function saved(id: string, message: Message) {
     setRefresh(n => n + 1);
     const href = adminHref(bot, 'documents', id);
     setNotice({ href, message });
@@ -213,13 +218,13 @@ function Documents({ bot, view, selected, request }: {
     setRefresh(n => n + 1);
     if (!stillOpen) return;
     const href = adminHref(bot, 'documents');
-    setNotice({ href, message: '「' + doc.title + '」を削除しました。' });
+    setNotice({ href, message: { message: '「{title}」を削除しました。', values: { title: doc.title } } });
     navigateAdmin(href, true);
   }
   const [listReady, setListReady] = useState(false),
     [refresh, setRefresh] = useState(0);
   const [listError, setListError] = useState('');
-  const [notice, setNotice] = useState<{ href: string; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ href: string; message: Message } | null>(null);
   const href = adminHref(bot, view, selected);
   const working = !!selected || view !== 'documents';
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -255,22 +260,22 @@ function Documents({ bot, view, selected, request }: {
         if (event.target instanceof Element) opener.current = event.target.closest<HTMLElement>('a,button');
       }}>
         <div className="card-head">
-          <h2 ref={listHeading} tabIndex={-1}>案内資料</h2>
+          <h2 ref={listHeading} tabIndex={-1}>{t('案内資料')}</h2>
           <button className="secondary" onClick={() => navigateAdmin(adminHref(bot, 'imports'))}>
-            ファイル取り込み
+            {t('ファイル取り込み')}
           </button>
           <button className="secondary" onClick={() => navigateAdmin(adminHref(bot, 'new-document'))}>
-            新規登録
+            {t('新規登録')}
           </button>
-          <button className="secondary" onClick={() => navigateAdmin(adminHref(bot, 'reference-sites'))}>Web検索の優先参照先</button>
+          <button className="secondary" onClick={() => navigateAdmin(adminHref(bot, 'reference-sites'))}>{t('Web検索の優先参照先')}</button>
         </div>
         {listError && (
           <p role="alert">
-            {listError} <button onClick={() => setRefresh((n) => n + 1)}>再読み込み</button>
+            {t(listError)} <button onClick={() => setRefresh((n) => n + 1)}>{t('再読み込み')}</button>
           </p>
         )}
         {!listError && !docs.length && (
-          <p>{listReady ? '登録済みの資料はありません。' : '読み込み中です。'}</p>
+          <p>{listReady ? t('登録済みの資料はありません。') : t('読み込み中です。')}</p>
         )}
         <ul>
           {docs.map((d) => (
@@ -278,7 +283,7 @@ function Documents({ bot, view, selected, request }: {
               <AdminLink href={adminHref(bot, 'documents', d.id)} current={view === 'documents' && selected === d.id}>
                 <strong>{d.title}</strong>
                 <small>
-                  {publicationStatus(d)}
+                  <PublicationStatus doc={d} />
                 </small>
               </AdminLink>
             </li>
@@ -286,16 +291,16 @@ function Documents({ bot, view, selected, request }: {
         </ul>
       </section>
       <section className="card document-editor">
-        {notice?.href === href && <p role="status">{notice.message}</p>}
+        {notice?.href === href && <p role="status">{t(notice.message)}</p>}
         {working && <div className={selected ? undefined : 'mobile-document-back'}>
-          <AdminLink className="button-link detail-back" href={adminHref(bot, 'documents')}>資料一覧に戻る</AdminLink>
+          <AdminLink className="button-link detail-back" href={adminHref(bot, 'documents')}>{t('資料一覧に戻る')}</AdminLink>
         </div>}
         {view === 'imports' && !selected ? (
           <FileImports base={botPath + '/imports'} target={null} request={request} onSaved={saved} />
         ) : view === 'reference-sites' ? (
           <ReferenceSites botPath={botPath} request={request} />
         ) : !selected && view !== 'new-document' ? (
-          <p>一覧から資料を選ぶと、詳細が表示されます。</p>
+          <p>{t('一覧から資料を選ぶと、詳細が表示されます。')}</p>
         ) : (
           <Editor
             key={view + selected}
@@ -327,12 +332,13 @@ function Editor({
   id: string;
   base: string;
   request: AdminRequest;
-  onSaved: (id: string, msg: string) => void;
+  onSaved: (id: string, msg: Message) => void;
   onImport: (d: Doc) => void;
   importBase: string;
   importing: boolean;
   onDeleted: (d: Doc, stillOpen: boolean) => void;
 }) {
+  const { language, t } = useMessages();
   const [doc, setDoc] = useState<Doc | null>(null),
     [title, setTitle] = useState(''),
     [text, setText] = useState('');
@@ -387,7 +393,7 @@ function Editor({
       });
       if (!active.current) return;
       if (id) setReload(n => n + 1);
-      onSaved(saved.documentId, '第' + saved.version + '版を公開しました。');
+      onSaved(saved.documentId, { message: '第{version}版を公開しました。', values: { version: saved.version } });
     } catch (e) {
       if (active.current) setError(errorText(e));
     } finally {
@@ -413,7 +419,7 @@ function Editor({
       setConfirmAction(null);
       setDoc({ ...doc, ...state });
       onSaved(id, state.published
-        ? '第' + doc.version + '版を再公開しました。'
+        ? { message: '第{version}版を再公開しました。', values: { version: doc.version } }
         : '公開を停止しました。以降の回答には使われません。');
     } catch (e) {
       if (active.current) setError(errorText(e));
@@ -424,34 +430,34 @@ function Editor({
   if (importing && doc) {
     return doc.kind === 'file'
       ? <FileImports base={importBase} target={doc} request={request} onSaved={onSaved} />
-      : <p role="alert">この資料にファイルを取り込むことはできません。</p>;
+      : <p role="alert">{t('この資料にファイルを取り込むことはできません。')}</p>;
   }
   return (
     <>
-      <DocumentHeading>{doc?.kind === 'file' ? doc.title : id ? '資料の編集' : '資料の新規登録'}</DocumentHeading>
+      <DocumentHeading>{doc?.kind === 'file' ? doc.title : id ? t('資料の編集') : t('資料の新規登録')}</DocumentHeading>
       {error && (
         <p role="alert">
-          {error}{' '}
+          {t(error)}{' '}
           {doc?.kind === 'file' && (
-            <button className="secondary" disabled={busy} onClick={() => setReload(n => n + 1)}>状態を更新</button>
+            <button className="secondary" disabled={busy} onClick={() => setReload(n => n + 1)}>{t('状態を更新')}</button>
           )}
         </p>
       )}
       {loading ? (
-        <p>資料を読み込み中です。</p>
+        <p>{t('資料を読み込み中です。')}</p>
       ) : (
         (!id || doc) && (
           <>
             {doc && (
               <p>
-                {publicationStatus(doc)}
+                <PublicationStatus doc={doc} />
               </p>
             )}
             {doc?.kind === 'file' ? (
               <>
                 {doc.importId && (
                   <div className="document-original">
-                    {doc.filename && <span>原本ファイル名 <bdi>{doc.filename}</bdi></span>}
+                    {doc.filename && <span>{t('原本ファイル名')} <bdi>{doc.filename}</bdi></span>}
                     <Original
                       path={importBase + '/' + doc.importId}
                       request={request}
@@ -461,19 +467,19 @@ function Editor({
                 <div className="document-actions">
                   {!doc.published && doc.stopId && (
                     <button disabled={busy || !!confirmAction} onClick={() => applyAction('republish')}>
-                      この版を再公開する
+                      {t('この版を再公開する')}
                     </button>
                   )}
                   <button className={!doc.published && doc.stopId ? 'secondary' : undefined}
                     onClick={() => onImport(doc)} disabled={busy}>
-                    新しい版を取り込む
+                    {t('新しい版を取り込む')}
                   </button>
                 </div>
                 <SheetNames names={doc.sheetNames} />
               </>
             ) : (
               <form onSubmit={save}>
-                <label htmlFor="document-title">資料名</label>
+                <label htmlFor="document-title">{t('資料名')}</label>
                 <input
                   id="document-title"
                   maxLength={120}
@@ -482,7 +488,7 @@ function Editor({
                   disabled={busy}
                   onChange={(e) => setTitle(e.target.value)}
                 />
-                <label htmlFor="document-body">本文</label>
+                <label htmlFor="document-body">{t('本文')}</label>
                 <textarea
                   id="document-body"
                   rows={9}
@@ -491,18 +497,18 @@ function Editor({
                   disabled={busy}
                   onChange={(e) => setText(e.target.value)}
                 />
-                <small>本文は256 KiBまで入力できます。Markdownの見出し（#、##など）は回答の出典に表示されます。</small>
+                <small>{t('本文は256 KiBまで入力できます。Markdownの見出し（#、##など）は回答の出典に表示されます。')}</small>
                 <button disabled={busy || !title.trim() || !text.trim()}>
-                  {!doc ? '公開する' : doc.published ? '改定を公開' : '再公開する'}
+                  {!doc ? t('公開する') : doc.published ? t('改定を公開') : t('再公開する')}
                 </button>
               </form>
             )}
             {doc?.kind === 'direct' && doc.sections && (
               <details>
-                <summary>第{doc.version}版の見出しと本文を確認</summary>
+                <summary>{t('第{version}版の見出しと本文を確認', { version: doc.version })}</summary>
                 <ol className="file-sections">
                   {doc.sections.map((section, i) => (
-                    <li key={i}><strong>{section.location}</strong><pre>{section.text}</pre></li>
+                    <li key={i}><strong>{sourceLocation(language, section)}</strong><pre>{section.text}</pre></li>
                   ))}
                 </ol>
               </details>
@@ -513,18 +519,16 @@ function Editor({
                   <>
                     <p>
                       {confirmAction === 'delete'
-                        ? '「' +
-                          doc.title +
-                          '」のすべての版' +
-                          (doc.kind === 'file' ? 'と、取り込み中の新版や原本' : '') +
-                          'を削除します。削除後は元に戻せません。'
-                        : '「' + doc.title + '」を回答の対象から外しますか？'}
+                        ? t(doc.kind === 'file'
+                          ? '「{title}」のすべての版と、取り込み中の新版や原本を削除します。削除後は元に戻せません。'
+                          : '「{title}」のすべての版を削除します。削除後は元に戻せません。', { title: doc.title })
+                        : t('「{title}」を回答の対象から外しますか？', { title: doc.title })}
                     </p>
                     <button disabled={busy} className="danger" onClick={() => applyAction(confirmAction)}>
-                      {confirmAction === 'delete' ? '削除を確定' : '公開停止を確定'}
+                      {confirmAction === 'delete' ? t('削除を確定') : t('公開停止を確定')}
                     </button>
                     <button disabled={busy} className="secondary" onClick={() => setConfirmAction(null)}>
-                      キャンセル
+                      {t('キャンセル')}
                     </button>
                   </>
                 ) : (
@@ -535,7 +539,7 @@ function Editor({
                         disabled={busy}
                         onClick={() => setConfirmAction('stop')}
                       >
-                        公開を停止
+                        {t('公開を停止')}
                       </button>
                     )}
                     <button
@@ -543,7 +547,7 @@ function Editor({
                       disabled={busy}
                       onClick={() => setConfirmAction('delete')}
                     >
-                      資料を削除
+                      {t('資料を削除')}
                     </button>
                   </>
                 )}

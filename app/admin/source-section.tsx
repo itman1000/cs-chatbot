@@ -1,3 +1,4 @@
+import { useMessages } from '../i18n';
 import { useEffect, useState } from 'react';
 import type { DocumentSource } from '../chat/turn';
 import { Original } from './file-imports';
@@ -10,6 +11,7 @@ interface SectionDetail {
 }
 
 export function SourceSection({ bot, source, request }: { bot: string; source: DocumentSource; request: AdminRequest }) {
+  const { t } = useMessages();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<SectionDetail>();
   const [error, setError] = useState('');
@@ -30,13 +32,13 @@ export function SourceSection({ bot, source, request }: { bot: string; source: D
       setDetail(undefined);
       setError('');
       setOpen(!open);
-    }}>{open ? '引用箇所を閉じる' : '引用箇所を確認'}</button>
+    }}>{open ? t('引用箇所を閉じる') : t('引用箇所を確認')}</button>
     {open && <>
-      {error && <p role="alert">{error}</p>}
-      {!error && !detail && <p role="status">引用箇所を読み込み中です。</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {!error && !detail && <p role="status">{t('引用箇所を読み込み中です。')}</p>}
       {detail?.text && <blockquote>{detail.text}</blockquote>}
       {detail?.importId && <div>{detail.filename} <Original path={base + '/imports/' + detail.importId} request={request} /></div>}
-      <details><summary>照合用のID</summary><div>資料ID {source.documentId}</div><div>引用箇所のID {source.sectionId}</div></details>
+      <details><summary>{t('照合用のID')}</summary><div>{t('資料ID')} {source.documentId}</div><div>{t('引用箇所のID')} {source.sectionId}</div></details>
     </>}
   </div>;
 }

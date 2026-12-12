@@ -1,5 +1,7 @@
+import { useMessages } from '../i18n';
+import type { Message } from '../messages';
 import { excelFormat, originalFormat, pdfFormat } from '../../supabase/functions/_shared/file-formats';
-import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentPropsWithRef, type FormEvent, type ReactNode, type Ref } from 'react';
 import { AdminRequestFailure } from './request-error';
 import { DocumentHeading } from './document-heading';
 import type { AdminRequest } from './workspace';
@@ -31,9 +33,9 @@ const states: Record<string, string> = {
 };
 const textFileTypes = 'テキスト（.txt）・Markdown（.md）';
 const imageFileTypes = 'PNG・JPEG・WebP';
-const otherFileTypes = `Word（.docx）・Excel（.xlsx）・PDF・${imageFileTypes}`;
+const otherFileTypes = 'Word（.docx）・Excel（.xlsx）・PDF・{images}';
 const errors: Record<string, string> = {
-  invalid_image: `画像を読み取れませんでした。${imageFileTypes}のいずれかの形式で保存し直してください。`,
+  invalid_image: '画像を読み取れませんでした。{formats}のいずれかの形式で保存し直してください。',
   animated_image: 'この画像はアニメーション形式です。案内に使うコマを静止画像として保存し、取り込んでください。',
   image_unreadable: '画像から案内に使える内容を読み取れませんでした。文字や図がはっきり見える画像を用意してください。',
   image_ocr_disabled:
@@ -47,7 +49,7 @@ const errors: Record<string, string> = {
   pdf_ocr_incomplete: 'PDFの文字認識が途中で止まりました。もう一度お試しください。',
   invalid_pdf_ocr: 'PDFの文字認識結果を確認できませんでした。もう一度お試しください。',
   invalid_pdf: 'PDFを読み取れませんでした。パスワードで保護されている場合は、保護を解除して保存し直してください。',
-  pdf_too_many_pages: `PDFは${pdfFormat.maxPages}ページまでです。分割して登録してください。`,
+  pdf_too_many_pages: 'PDFは{pages}ページまでです。分割して登録してください。',
   pdf_too_complex: 'PDFの文字情報が読み取り上限を超えています。PDFを分けて登録してください。',
   invalid_xlsx: 'Excelファイルを読み取れませんでした。パスワードで保護されている場合は、保護を解除してExcelブック（.xlsx）として保存し直してください。',
   xlsx_too_complex: 'Excelファイルの展開後のサイズか、内部ファイルの数が上限を超えています。ブックを分けて登録してください。',
@@ -56,7 +58,7 @@ const errors: Record<string, string> = {
   docx_unsupported_content:
     '埋め込みオブジェクトや数式など、一部の要素を読み取れません。案内に必要な内容を文書の本文に書くか、画像として埋め込んでください。',
   docx_invalid_table: '表の構成を読み取れませんでした。変更履歴を確定したうえで、結合したセルの範囲を確認してください。',
-  docx_unreadable_figure: `図の内容を読み取れませんでした。図に代替テキストを追加するか、図の表示範囲を${imageFileTypes}のいずれかの形式で保存し、文書に埋め込んでください。`,
+  docx_unreadable_figure: '図の内容を読み取れませんでした。図に代替テキストを追加するか、図の表示範囲を{formats}のいずれかの形式で保存し、文書に埋め込んでください。',
   invalid_utf8: '文字コードをUTF-8にして保存し直してください。',
   binary_file: 'テキスト以外のデータが含まれています。',
   empty_text: '本文が空です。内容のあるファイルを選んでください。',
@@ -65,15 +67,45 @@ const errors: Record<string, string> = {
   size_mismatch: 'アップロードしたファイルのサイズが、登録時のサイズと一致しません。',
 };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : '処理できませんでした。');
-const fileLimits = `${textFileTypes}は256 KiBまで、${otherFileTypes}は2 MiBまで`;
-function selectionError(file: File | null) {
+type Translate = ReturnType<typeof useMessages>['t'];
+function fileLimits(t: Translate) {
+  return t('{textFormats}は256 KiBまで、{fileFormats}は2 MiBまで', {
+    textFormats: t(textFileTypes), fileFormats: t(otherFileTypes, { images: t(imageFileTypes) }),
+  });
+}
+function selectionError(file: File | null, t: Translate, joiner: string) {
   if (!file) return '';
   const format = originalFormat(file.name);
   if (!format)
-    return `このファイル形式には対応していません。${textFileTypes}・${otherFileTypes}のいずれかを選んでください。`;
+    return t('このファイル形式には対応していません。{formats}のいずれかを選んでください。', {
+      formats: [t(textFileTypes), t(otherFileTypes, { images: t(imageFileTypes) })].join(joiner),
+    });
   if (!file.size) return 'ファイルが空です。内容のあるファイルを選んでください。';
-  if (file.size > format.maxBytes) return 'ファイルサイズが上限を超えています。' + fileLimits + 'です。';
+  if (file.size > format.maxBytes) return t('ファイルサイズが上限を超えています。{limits}です。', { limits: fileLimits(t) });
   return '';
+}
+function FilePicker({ id, label, hint, file, ...input }: ComponentPropsWithRef<'input'> & {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  file: File | null;
+}) {
+  const { t } = useMessages();
+  const labelId = id + '-label';
+  const actionId = id + '-action';
+  return (
+    <>
+      <label id={labelId} htmlFor={id}>{label}</label>
+      {hint}
+      <div className="file-picker">
+        <input {...input} id={id} type="file" aria-labelledby={labelId + ' ' + actionId} />
+        <label htmlFor={id} className="file-picker-control">
+          <span id={actionId}>{t('ファイルを選択')}</span>
+          <bdi aria-hidden="true">{file?.name ?? t('ファイルが選択されていません')}</bdi>
+        </label>
+      </div>
+    </>
+  );
 }
 async function upload(url: string, file: File) {
   const format = originalFormat(file.name);
@@ -91,10 +123,12 @@ async function upload(url: string, file: File) {
     );
 }
 export function SheetNames({ names }: { names?: string[] }) {
+  const { language, t } = useMessages();
   if (!names?.length) return null;
-  return <p>シート名 {names.join('、')}</p>;
+  return <p>{t('シート名')} {names.join(language === 'en' ? ', ' : '、')}</p>;
 }
 export function Original({ path, request }: { path: string; request: AdminRequest }) {
+  const { t } = useMessages();
   const [error, setError] = useState('');
   async function download() {
     setError('');
@@ -112,13 +146,13 @@ export function Original({ path, request }: { path: string; request: AdminReques
   return (
     <>
       <button type="button" className="secondary" onClick={download}>
-        原本をダウンロード
+        {t('原本をダウンロード')}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </>
   );
 }
-type Saved = (id: string, message: string) => void;
+type Saved = (id: string, message: Message) => void;
 export function FileImports({
   base,
   target,
@@ -130,6 +164,7 @@ export function FileImports({
   request: AdminRequest;
   onSaved: Saved;
 }) {
+  const { language, t } = useMessages();
   const [file, setFile] = useState<File | null>(null),
     [title, setTitle] = useState(target?.title ?? '');
   const [selected, select] = useState(''),
@@ -140,7 +175,7 @@ export function FileImports({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [listError, setListError] = useState(''),
-    [notice, setNotice] = useState('');
+    [notice, setNotice] = useState<Message>('');
   const fileInput = useRef<HTMLInputElement>(null);
   const reviewPanel = useRef<HTMLDivElement>(null);
   const id = useRef(''),
@@ -174,7 +209,7 @@ export function FileImports({
     document.addEventListener('visibilitychange', refreshOnReturn);
     return () => document.removeEventListener('visibilitychange', refreshOnReturn);
   }, []);
-  const fileError = selectionError(file);
+  const fileError = selectionError(file, t, language === 'en' ? ', ' : '・');
   function selectDraft(draftId: string) {
     // Keep the previous panel's height until the newly selected details arrive.
     setLoadingReviewHeight(reviewPanel.current?.getBoundingClientRect().height);
@@ -219,7 +254,7 @@ export function FileImports({
     setList(items => items.filter(item => item.id !== draft.id));
     select(current => current === draft.id ? '' : current);
     setRefresh(n => n + 1);
-    setNotice('「' + draft.filename + '」の取り込みを取り下げました。');
+    setNotice({ message: '「{title}」の取り込みを取り下げました。', values: { title: draft.filename } });
     if (id.current === draft.id) {
       id.current = '';
       if (fileInput.current) fileInput.current.value = '';
@@ -231,14 +266,14 @@ export function FileImports({
   const visible = list.filter((d) => !target || d.documentId === target.id);
   return (
     <>
-      <DocumentHeading>{target ? '「' + target.title + '」の新版を取り込む' : 'ファイル取り込み'}</DocumentHeading>
+      <DocumentHeading>{target ? t('「{title}」の新版を取り込む', { title: target.title }) : t('ファイル取り込み')}</DocumentHeading>
       <form onSubmit={start}>
-        <label htmlFor="import-file">原本ファイル</label>
-        <small id="import-file-limits">{fileLimits}。PDFはスキャンページを含め、1ファイル{pdfFormat.maxPages}ページまでです。</small>
-        <input
+        <FilePicker
           id="import-file"
+          label={t('原本ファイル')}
+          hint={<small id="import-file-limits">{t('{limits}。PDFはスキャンページを含め、1ファイル{pages}ページまでです。', { limits: fileLimits(t), pages: pdfFormat.maxPages })}</small>}
+          file={file}
           ref={fileInput}
-          type="file"
           required
           aria-invalid={!!fileError}
           aria-describedby={fileError ? 'import-file-limits import-file-error' : 'import-file-limits'}
@@ -254,10 +289,10 @@ export function FileImports({
         />
         {fileError && (
           <p id="import-file-error" role="alert">
-            {fileError}
+            {t(fileError)}
           </p>
         )}
-        <label htmlFor="import-title">資料名</label>
+        <label htmlFor="import-title">{t('資料名')}</label>
         <input
           id="import-title"
           maxLength={120}
@@ -269,21 +304,21 @@ export function FileImports({
             id.current = '';
           }}
         />
-        <button disabled={!file || !!fileError || !title.trim() || busy}>取り込みを開始</button>
+        <button disabled={!file || !!fileError || !title.trim() || busy}>{t('取り込みを開始')}</button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      <h3>未公開の取り込み</h3>
+      {error && <p role="alert">{t(error)}</p>}
+      <h3>{t('未公開の取り込み')}</h3>
       {listError && (
         <p role="alert">
-          {listError}{' '}
+          {t(listError)}{' '}
           <button type="button" className="secondary" disabled={listLoading} onClick={() => setRefresh(n => n + 1)}>
-            一覧を再読み込み
+            {t('一覧を再読み込み')}
           </button>
         </p>
       )}
-      {!visible.length && (listLoading ? <p role="status">取り込み一覧を読み込み中です。</p>
-        : !listError && <p>未公開の取り込みはありません。</p>)}
-      {notice && <p role="status">{notice}</p>}
+      {!visible.length && (listLoading ? <p role="status">{t('取り込み一覧を読み込み中です。')}</p>
+        : !listError && <p>{t('未公開の取り込みはありません。')}</p>)}
+      {notice && <p role="status">{t(notice)}</p>}
       {visible.length > 0 && (
         <ul className="import-list" role="list">
           {visible.map((d) => {
@@ -303,8 +338,8 @@ export function FileImports({
                     setNotice('');
                   }}
                 >
-                  {d.title} · 第{d.version}版 · {states[d.status]}
-                  {current && <strong className="import-current">選択中</strong>}
+                  {d.title} · {t('第{version}版 · {status}', { version: d.version, status: t(states[d.status] ?? d.status) })}
+                  {current && <strong className="import-current">{t('選択中')}</strong>}
                 </button>
               </li>
             );
@@ -343,6 +378,7 @@ function Review({
   onWithdrawn: (draft: Draft) => void;
   onStateChange: () => void;
 }) {
+  const { language, t } = useMessages();
   const [draft, setDraft] = useState<Draft | null>(null),
     [error, setError] = useState(''),
     [reload, setReload] = useState(0),
@@ -389,7 +425,7 @@ function Review({
     };
   }, [path, request, reload]);
   const fileError =
-    selectionError(file) ||
+    selectionError(file, t, language === 'en' ? ', ' : '・') ||
     (file && draft && (file.name !== draft.filename || file.size !== draft.size)
       ? '登録時と同じファイル名・サイズの原本を選んでください。'
       : '');
@@ -409,7 +445,7 @@ function Review({
         const result = await request<{ documentId: string; version: number }>(path + '/publish', {
           confirmed: true,
         });
-        if (active.current) onSaved(result.documentId, '第' + result.version + '版を公開しました。');
+        if (active.current) onSaved(result.documentId, { message: '第{version}版を公開しました。', values: { version: result.version } });
       } else {
         await request(path + '/ingest', {});
         if (active.current) setReload((n) => n + 1);
@@ -428,12 +464,14 @@ function Review({
   }
   const isExcel = draft && originalFormat(draft.filename) === excelFormat;
   const loading = !draft && !error;
+  const [beforeWithdrawFilename, afterWithdrawFilename] =
+    t('「{title}」の取り込みを取り下げますか？ 取り下げると、原本と取り込んだデータが削除されます。').split('{title}');
   return (
-    <div ref={panelRef} className="import-review" aria-label="取り込み結果" style={loading ? { minHeight: loadingHeight } : undefined}>
-      {loading && <p role="status">取り込み結果を読み込み中です。</p>}
+    <div ref={panelRef} className="import-review" aria-label={t('取り込み結果')} style={loading ? { minHeight: loadingHeight } : undefined}>
+      {loading && <p role="status">{t('取り込み結果を読み込み中です。')}</p>}
       {error && (
         <p role="alert">
-          {error}{' '}
+          {t(error)}{' '}
           <button
             className="secondary"
             onClick={() => {
@@ -441,7 +479,7 @@ function Review({
               setReload((n) => n + 1);
             }}
           >
-            状態を更新
+            {t('状態を更新')}
           </button>
         </p>
       )}
@@ -449,39 +487,38 @@ function Review({
         <>
           <h3>{draft.title}</h3>
           <p role="status">
-            {states[draft.status]} · {draft.filename} · 第{draft.version}版
+            {t(states[draft.status] ?? draft.status)} · {draft.filename} · {t('第{version}版', { version: draft.version })}
           </p>
           {!confirmWithdraw && draft.status === 'uploading' && (
             <>
               <button disabled={busy} onClick={() => act('ingest')}>
-                アップロード済みの原本で取り込みを再開
+                {t('アップロード済みの原本で取り込みを再開')}
               </button>
-              <label>
-                アップロードする原本を選び直す
-                <input
-                  type="file"
-                  disabled={busy}
-                  aria-invalid={!!fileError}
-                  aria-describedby={fileError ? 'retry-file-error' : undefined}
-                  onChange={(e) => {
-                    setFile(e.target.files?.[0] ?? null);
-                    setError('');
-                  }}
-                />
-              </label>
+              <FilePicker
+                id="retry-file"
+                label={t('アップロードする原本を選び直す')}
+                file={file}
+                disabled={busy}
+                aria-invalid={!!fileError}
+                aria-describedby={fileError ? 'retry-file-error' : undefined}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  setError('');
+                }}
+              />
               {fileError && (
                 <p id="retry-file-error" role="alert">
-                  {fileError}
+                  {t(fileError)}
                 </p>
               )}
               <button disabled={!file || !!fileError || busy} onClick={() => act('ingest', true)}>
-                再アップロード
+                {t('再アップロード')}
               </button>
             </>
           )}
           {!confirmWithdraw && draft.status === 'failed' && (
             <p role="alert">
-              {errors[draft.error ?? ''] ?? '原本を取り込めませんでした。'}
+              {t(errors[draft.error ?? ''] ?? '原本を取り込めませんでした。', { formats: t(imageFileTypes), pages: pdfFormat.maxPages })}
               {[
                 'retry_limit',
                 'storage_unavailable',
@@ -495,19 +532,19 @@ function Review({
                 'invalid_image_ocr',
               ].includes(draft.error ?? '') && (
                 <button disabled={busy} onClick={() => act('ingest')}>
-                  再試行
+                  {t('再試行')}
                 </button>
               )}
             </p>
           )}
           {!confirmWithdraw && draft.status === 'review' && (
             <>
-              {isExcel && <p>公開すると、回答モデルは非表示のシート・行・列を含むExcelファイル全体を参照できます。</p>}
+              {isExcel && <p>{t('公開すると、回答モデルは非表示のシート・行・列を含むExcelファイル全体を参照できます。')}</p>}
               <SheetNames names={draft.sheetNames} />
               <div className="document-actions">
                 <Original path={path} request={request} />
                 <button disabled={busy} onClick={() => act('publish')}>
-                  資料を公開
+                  {t('資料を公開')}
                 </button>
               </div>
             </>
@@ -516,13 +553,13 @@ function Review({
             <div className="stop">
               {confirmWithdraw ? (
                 <>
-                  <p>「<bdi>{draft.filename}</bdi>」の取り込みを取り下げますか？ 取り下げると、原本と取り込んだデータが削除されます。</p>
-                  <button disabled={busy} className="danger" onClick={() => act('withdraw')}>取り下げを確定</button>
-                  <button disabled={busy} className="secondary" onClick={() => setConfirmWithdraw(false)}>キャンセル</button>
+                  <p>{beforeWithdrawFilename}<bdi>{draft.filename}</bdi>{afterWithdrawFilename}</p>
+                  <button disabled={busy} className="danger" onClick={() => act('withdraw')}>{t('取り下げを確定')}</button>
+                  <button disabled={busy} className="secondary" onClick={() => setConfirmWithdraw(false)}>{t('キャンセル')}</button>
                 </>
               ) : (
                 <button disabled={busy} className="secondary" onClick={() => setConfirmWithdraw(true)}>
-                  この取り込みを取り下げる
+                  {t('この取り込みを取り下げる')}
                 </button>
               )}
             </div>

@@ -4,6 +4,8 @@
   color: #183630;
 }
 .admin-header {
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
   padding: 16px max(20px, calc((100% - 1080px) / 2));
   background: #173e37;
   color: #fff;
@@ -12,6 +14,16 @@
 .admin-header h1 {
   font-size: 1.15rem;
   letter-spacing: 0.04em;
+}
+.admin-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  gap: 8px;
+}
+.admin-header-actions > button {
+  min-height: 2.75rem;
 }
 .admin-main,
 .admin-message {
@@ -43,7 +55,7 @@
   font-weight: 600;
 }
 .admin input,
-.admin select,
+.admin-main select,
 .admin textarea {
   display: block;
   width: 100%;
@@ -289,6 +301,48 @@
   font: inherit;
   margin: 0.35em 0;
 }
+.file-picker {
+  position: relative;
+  margin: 5px 0 14px;
+}
+.admin .file-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+.admin .file-picker-control {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: 9px 11px;
+  border: 1px solid var(--input-border);
+  border-radius: 5px;
+  background: white;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.file-picker-control span {
+  padding: .25rem .7rem;
+  border: 1px solid #a3b8ac;
+  border-radius: 6px;
+  background: #f3f6f3;
+  color: #245241;
+  font-weight: 600;
+}
+.file-picker input:focus-visible + label {
+  outline: 3px solid #417ac4;
+  outline-offset: 2px;
+}
+.file-picker input:disabled + label {
+  opacity: .55;
+  cursor: default;
+}
 .import-list {
   list-style: none;
   padding: 0;
@@ -333,6 +387,7 @@
 
 .test-chat .log {
   max-height: 56vh;
+  margin-block-start: .5rem;
   padding: 0;
 }
 .test-chat article {

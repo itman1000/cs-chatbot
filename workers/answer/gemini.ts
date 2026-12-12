@@ -40,7 +40,7 @@ export function gemini(apiKey: string, storage: OriginalReader): Generate {
       headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: answerInstructions(input, files.size ? geminiWorkbookInstructions : undefined) }] },
-        contents: [{ role: 'user', parts: [{ text: corpusText(input.sources) }, ...attachments, { text: conversation(input) }] }],
+        contents: [{ role: 'user', parts: [{ text: corpusText(input.sources, files) }, ...attachments, { text: conversation(input) }] }],
         ...(files.size ? { tools: [{ codeExecution: {} }] } : {}),
         generationConfig: { maxOutputTokens: 8192, ...(files.size ? {} : { responseMimeType: 'application/json' }) },
       }),

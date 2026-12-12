@@ -1,0 +1,7 @@
+# Mizuhane Gallery wayfinding cards
+
+## Automatic headings
+
+New wayfinding cards automatically show the work title on the top line and the artist name on the bottom line. The stripe on the right uses the room's theme color.
+
+Existing cards retain the content they had when created. Changes to the automatic field settings do not rewrite existing cards.

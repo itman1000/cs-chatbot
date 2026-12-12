@@ -1,0 +1,74 @@
+begin;
+
+create or replace function cs_private.resolve_answer_language(setting text,display text,question text) returns text
+language sql immutable strict set search_path='' as $$
+  with main as (
+    select regexp_replace(question, '([[:space:]。！？!?…]*[(（][^()（）]*[)）])+[[:space:]。！？!?…]*$', '') as text
+  ), request as (
+    select regexp_replace(text,
+      '([。！？.!?[:space:]]+(error([[:space:]]+code)?|code)|エラー(コード)?)[:：#[:space:]]+[a-z0-9._-]+[。.![:space:]]*$', '', 'i') as text
+    from main
+  ), unquoted as (
+    select regexp_replace(text, '「[^」]*」|『[^』]*』|"[^"]*"|“[^”]*”', ' ', 'g') as text
+    from request
+  ), lines as (
+    select line, line_no, lead(line) over(order by line_no) ~ '[^[:space:]]' as has_next_line
+    from unquoted cross join lateral regexp_split_to_table(text, '\r?\n') with ordinality as input_lines(line,line_no)
+    where line ~ '[^[:space:]]'
+  ), clauses as (
+    select part, line_no, clause_no, has_next_line, regexp_replace(part,'[。！？.!?…–—[:space:]-]+$','') as phrase
+    from lines cross join lateral regexp_split_to_table(
+      regexp_replace(line, '([。！？!?]+|\.(?=[[:space:]]|$)|[[:blank:]]+[–—-][[:blank:]]+)', '\1' || E'\n', 'g'), '\n+')
+      with ordinality as parts(part,clause_no)
+  ), signals as (
+    select *, (
+      phrase ~* '^\s*(how|what|when|where|why|which|who|unable\s+to)\s'
+      or phrase ~* '^\s*(please\s+)?(help|explain|describe|compare|show\s+(?:me|(?:instructions|steps|directions)(?:\s+(?:for|to))?)|tell\s+me|let\s+me\s+know)\s'
+      or phrase ~* '^\s*(i|we)\s+(need help|would like to know)\M'
+      or phrase ~* '^\s*(can|could|would|does|do|is|are|should)\s+(i|we|you|it|there)\M'
+      or (part ~ '[?？][!！?？[:space:]]*$' and phrase ~* '^\s*(can|could|would|does|do|is|are|should)\s')
+    ) as english_request, (
+      phrase ~ '(ですか|ますか|でしょうか|お願いします|(?:教えて|説明して|案内して|示して|調べて|翻訳して|比較して|助けて)(?:ください)?)$'
+      or (part ~ '[?？][!！?？[:space:]]*$' and phrase ~ '[ぁ-ゖァ-ヺ一-龯々]')
+    ) as japanese_request
+    from clauses
+  ), candidates as (
+    select *, case
+      when phrase ~ '(と|って)[[:space:]]*(表示|出[るたてま]|書かれ|いう(エラー|メッセージ))' then 'ja'
+      when english_request then 'en'
+      when phrase ~* '^\s*(can|could|would|does|do|is|are|should|please)\s'
+        or phrase ~* '^\s*(i|we)([''’](m|re|ve|d|ll)|\s+[a-z]+([''’]t)?)\s'
+        or phrase ~* '^\s*(my|our|the|this|that)\s+([a-z0-9_-]+\s+){1,5}(shows?|says?|displays?|reads?|returns?|reports?|is|has)\s' then 'en'
+      when japanese_request or phrase ~ '[ぁ-ゖ]$' or phrase ~ '(って|[のをはがにへでと])[ァ-ヺ一-龯々ー]+$'
+        or phrase ~ '(^|[[:space:]])[ぁ-ゖァ-ヺ一-龯々ー]{2,}$' then 'ja'
+    end as language
+    from signals
+  ), ranked as (
+    select language, line_no, clause_no, case
+      -- An explicit request can introduce a pasted line that reads like a question.
+      when language='ja' and japanese_request then
+        case when has_next_line and phrase ~ '(次の|以下の|下記の|この).*(画面|文言|表示|ボタン|項目|エラー|メッセージ|警告)' then 2 else 1 end
+      when language='en' and english_request then
+        case when has_next_line and phrase ~* '\m(?:the following|this|the)\s+(?:error(?:\s+message)?|screen|message|dialog|button|label|menu|warning)(?:\s+(?:shown\s+)?below)?\M' then 2 else 1 end
+      else 0
+    end as priority
+    from candidates where language is not null
+  )
+  select case
+    when setting<>'auto' then setting
+    else coalesce(
+      (select language from ranked order by priority desc,line_no desc,clause_no desc limit 1),
+      case
+        when text ~ '[ぁ-ゖァ-ヺ一-龯々]' and
+          length(regexp_replace(text,'[^ぁ-ゖァ-ヺ一-龯々]','','g'))*2 >= length(regexp_replace(text,'[^A-Za-z]','','g')) then 'ja'
+        when question ~ '[A-Za-z]' then 'en'
+        when question ~ '[ぁ-ゖァ-ヺ一-龯々]' then 'ja'
+        when display='en' then 'en'
+        else 'ja'
+      end
+    )
+  end
+  from unquoted;
+$$;
+
+commit;

@@ -1,4 +1,4 @@
-import { fixtureLookup } from './fixture-lookup.ts';
+import { fixtureEnglishAnswer, fixtureLookup } from './fixture-lookup.ts';
 // All state and identities in this demo exist only in the local process.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -23,6 +23,7 @@ import { imageOcr } from '../workers/ingest/image.ts';
 import { ingest } from '../workers/ingest/ingest.ts';
 import { removeRetiredOriginals } from '../workers/ingest/cleanup.ts';
 
+const language = process.env.DEMO_LANGUAGE === 'en' ? 'en' : 'ja';
 const live = process.argv.includes('--live') || process.argv.includes('--openai');
 if (live && ![process.env.OPENAI_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.GEMINI_API_KEY].some(key => key?.trim())) {
   throw new Error('プロジェクト直下の .env に OPENAI_API_KEY、ANTHROPIC_API_KEY、GEMINI_API_KEY のいずれかを設定してください。');
@@ -83,14 +84,19 @@ async function admin(path, data) {
   if (!res.ok) throw new Error('demo_setup_failed ' + res.status);
   return res.json();
 }
-const { botId } = await admin('/admin/bots', { name: '青波便' });
+const { botId } = await admin('/admin/bots', { name: language === 'en' ? 'Aonami Delivery' : '青波便' });
 const { key } = await admin('/admin/bots/' + botId + '/installations', { origin: hostOrigin });
 await admin('/admin/bots/' + botId + '/handoff-settings', {
   email: 'support@example.test', days: 30, expectedVersion: 1,
 });
-const fixture = await readFile(new URL('../tests/fixtures/支払方法.md', import.meta.url), 'utf8');
+if (language === 'en') await admin('/admin/bots/' + botId + '/chat-settings', {
+  expectedVersion: 1, displayLanguage: 'en', answerLanguage: 'en', mailLanguage: 'en',
+});
+const fixture = language === 'en'
+  ? '# Payment deadline\nInvoices are due on the 20th of the following month.\n'
+  : await readFile(new URL('../tests/fixtures/支払方法.md', import.meta.url), 'utf8');
 await admin('/admin/bots/' + botId + '/documents/direct', {
-  title: '青波便の支払方法',
+  title: language === 'en' ? 'Aonami Delivery payment guide' : '青波便の支払方法',
   text: fixture,
   publish: true,
 });
@@ -103,6 +109,7 @@ const host = createHost({
   installationKey: key,
   subjectSecret: randomUUID(),
   password,
+  language,
   requestApi: api,
 });
 const types = {
@@ -213,6 +220,7 @@ const staticServer = createServer(async (req, res) => {
   }
 });
 const fixtureAnswer = async (_model, input) => {
+  if (input.answerLanguage === 'en') return fixtureEnglishAnswer(input);
   const lookup = await fixtureLookup(input, storage);
   if (lookup) return lookup;
   // In fixture mode only quote a candidate that names the topic. A weak
@@ -335,8 +343,9 @@ setInterval(async () => {
 }, 1000).unref();
 staticServer.listen(uiPort, '127.0.0.1');
 host.listen(port, '127.0.0.1', () =>
-  console.log(
-    '設置先 ' +
+  console.log(language === 'en'
+    ? `Host ${hostOrigin}\nDemo password ${password}\nAdmin dashboard ${widgetOrigin}/admin/\nAdmin password ${adminPassword}\nSample question “When is my invoice due?”`
+    : '設置先 ' +
       hostOrigin +
       '\nデモ用パスワード ' +
       password +

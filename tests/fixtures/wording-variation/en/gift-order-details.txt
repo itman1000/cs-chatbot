@@ -1,0 +1,13 @@
+# Tsumihana gift orders
+
+## Prices inside the box
+
+When “Mark as gift” is on at checkout, the box contains a delivery slip with no prices. Nothing in the box shows the price.
+
+When “Mark as gift” is off, the delivery slip in the box shows the order total. This applies even when the buyer and the recipient are different people.
+
+“Gift wrap” only changes the packaging. Choosing gift wrap does not automatically turn on “Mark as gift”.
+
+## The buyer's statement
+
+Whether “Mark as gift” is on or off, the buyer can open the order in “Order history” and select “Purchase details” to see the total.

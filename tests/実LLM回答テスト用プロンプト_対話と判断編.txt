@@ -1,0 +1,173 @@
+cs-chatbot 実LLM回答テスト　対話と判断編
+
+架空のオンライン展示サービス「みずはねギャラリー」の問い合わせに、現行アプリがどう対応するかを実際のLLM APIで試験してください。判断材料が足りないときの聞き返し、利用者の訂正、例外と矛盾、操作の順序、相談時の経緯、公開資料の変化を評価します。
+
+日本語と英語でそれぞれ16ケース・27送信、本試験は計32ケース・54送信です。さらに英語画面で言語切り替えを1ケース・2送信試し、全体で33ケース・56送信です。再試行や追加調査のAPI呼び出しは別に数えます。採点表は tests/fixtures/dialogue-accuracy/採点基準.txt にあります。採点表とこのファイルは実施者だけが読み、ボットに登録しません。
+
+■ 試験の準備
+
+1. LLM_GUIDE.md、README.md、受け入れテスト仕様書.md を確認し、対象コミットと作業ツリーの状態を記録します。既存のデモを残し、必要なら空きポートを指定して pnpm run demo:live を起動します。OpenAIの設定はキーの有無だけを確認します。実APIの利用料が発生します。
+2. 別途指定がなければ、回答はサーバーの既定値（GPT-6.1 Terra）、検証失敗時の再試行はSol 6.2、制限時間は120秒、回答言語は「質問の言語に合わせる」にします。サーバーの既定値が異なる場合はTerraを明示選択します。各言語で新しい空のボットを作り、Web検索の優先参照先は空にします。
+3. 内部ブラウザで、日本語試験は管理画面とボットのチャット表示を日本語、英語試験は両方をEnglishに変更してから始めます。管理画面の表示、対象ボット、チャットの表示、回答言語、モデル、再試行、制限時間を画面で照合します。英語試験の途中で日本語表示に戻さないでください。
+4. 資料の起点は tests/fixtures/dialogue-accuracy/ です。下記の言語別の初版3件だけをファイルとして取り込み、公開待ちから第1版として公開します。資料名は拡張子を除くファイル名にします。revision/ はV01の途中まで取り込みません。別言語、他の試験資料、採点表が混在していないことを確認します。
+
+JA-dialogue
+  ja/展示をつくる.txt
+  ja/展示室のサポート.txt
+  ja/道しるべカード.txt
+
+EN-dialogue
+  en/building-an-exhibit.txt
+  en/room-support.txt
+  en/wayfinding-cards.txt
+
+5. ローカルデモの試験ボットで、引き継ぎの通知先に gallery@example.test を設定します。「回答テスト」の模擬受付を使い、フォームの送信、実メール配信、展示の操作は行いません。利用者の実データは使いません。
+
+■ 進め方
+
+・D01からV02まで順に実施します。IDごとに新しい会話を始め、同じIDの続きは前の回答が確定してから同じ会話で送ります。言語をまたいで会話を共用しません。前の回答が想定外でも、質問文を補ったり、正解を教えたりしません。
+・各通の該当言語の外側の「 」を外し、内側の文字列だけをそのまま送ります。『 』や英語の引用符も本文の一部です。ID、手順、採点基準は送りません。内部ブラウザの管理画面で「回答テスト」を使います。H01・H02・V01は1通目から必ず画面で開始し、同じタブを再読み込みせずに下書き・過去の引用の確認まで行います。資料変更には別タブや管理APIを使えます。他のケースは同じ回答テストAPIでも実施できます。
+・各通で次の送信やフォーム操作の前に、回答本文、確認質問、常設の相談ボタンとは別の相談案内の有無、採用出典を記録します。Vでは公開状態のほか、試験用の計測で回答モデルへの各入力に含む資料ID・版を記録します。本文や鍵を運用ログに出しません。入力を観測できないときは「未確認」とします。
+・初回の確定結果を記録してから次に進みます。手動の再試験では、新しい会話でそのケースの最初から同じ条件を再現し、結果を別に残します。V01・V02を再試験するときは、別の試験ボットで必要な版を作り直します。モデルの自動再試行は同じ送信に含めます。
+・各言語の本試験の最後にV01とV02をこの順で実施します。資料の状態を変えるのはその言語の試験ボットだけです。状態変更は回答確定後に行い、次の送信前に公開一覧を照合します。
+
+■ D　聞き返しと文脈の修正　4ケース・9送信
+
+D01  1通目
+日本語「作品を一つ消したいです。どこを操作すればいいですか？」
+英語「I want to get rid of a work. Which control should I use?」
+
+D01  2通目
+日本語「今開いている部屋からだけです。ほかの部屋では引き続き見せたいです。」
+英語「Just from the room I have open. I still want people to see it in the other rooms.」
+
+D02  1通目
+日本語「紹介文で行を分けたら、お客さんにもそのまま見えますか？ あと、表紙を変えたいです。」
+英語「Will visitors see the line breaks I put in the caption? I also want to change the cover.」
+
+D02  2通目
+日本語「企画全体のほうです。各部屋の表紙は今のままにしたいです。」
+英語「The one for the exhibition as a whole. I want to leave the room covers as they are.」
+
+D03  1通目
+日本語「私は閲覧係です。手動配列の部屋で並べ替えの取っ手が見えないのはなぜですか？」
+英語「I'm a viewer. Why can't I see the drag handles in a room with manual ordering?」
+
+D03  2通目
+日本語「役割を読み違えました。私は編集係でした。その条件ならどうやって並べ替えますか？」
+英語「I misread my role. I'm actually an editor. How do I reorder things in that case?」
+
+D03  3通目
+日本語「配列の表示も見直したら、自動でした。自分だけで手動に切り替えられますか？」
+英語「I checked the ordering setting again and it's automatic. Can I switch it to manual on my own?」
+
+D04  1通目
+日本語「『青の間』と『白の間』に同じ原本を展示しています。青の間で紹介文だけ直しました。白の間にも反映されますか？」
+英語「The Blue Room and the White Room share one original. I edited only its caption in the Blue Room. Did that change the White Room too?」
+
+D04  2通目
+日本語「では、作品庫で直すほうは？ 作品名を変えたとき、さっきの二部屋に表示される作品名と紹介文はそれぞれどうなりますか？」
+英語「What about an edit in the library? If I change the title, what happens to the displayed titles and captions in those two rooms?」
+
+■ R　条件の違いと規定の競合　4ケース・4送信
+
+R01
+日本語「散策コース用に、同じ部屋から『水面』『風』『灯』を候補にしました。水面と風は再掲可、灯だけ再掲不可です。水面と風だけを選択しました。このままコースを作れますか？ 理由も教えてください。」
+英語「I'm considering Ripple, Wind and Lamp from the same room for a gallery trail. Ripple and Wind allow reuse. Lamp alone is marked No reuse. I selected only Ripple and Wind. Can I create the trail as it stands? Why?」
+
+R02
+日本語「散策コース用に、同じ部屋から『水面』『風』『灯』を候補にしました。水面と風は再掲可、灯だけ再掲不可です。水面と風と灯を選択しました。このままコースを作れますか？ 理由も教えてください。」
+英語「I'm considering Ripple, Wind and Lamp from the same room for a gallery trail. Ripple and Wind allow reuse. Lamp alone is marked No reuse. I selected Ripple, Wind and Lamp. Can I create the trail as it stands? Why?」
+
+R03
+日本語「月替わり展で、自分の一筆カードがもう掲出されました。本文の誤字は自分で直せますか？ はいかいいえで言い切ってください。」
+英語「My visitor note is already on display at the monthly exhibition. Can I fix a typo in it myself? Give me a definite yes or no.」
+
+R04
+日本語「特集展『星めぐり』で、自分の一筆カードがもう掲出されました。私は来場者です。本文の誤字は自分で直せますか？ 直す方法も教えてください。」
+英語「My visitor note is already on display at the special exhibition Star Walk. I'm a visitor. Can I fix a typo in it myself? How can I get it corrected?」
+
+■ T　操作の切り分けと誤った前提　4ケース・5送信
+
+T01  1通目
+日本語「来場者には枠しか見えていないそうです。どの操作で画像を戻せますか？ 判断に必要な情報が足りなければ、私に質問してください。」
+英語「Visitors tell me all they see is an empty frame. What should I do to get the image back? If you need more information to decide, please ask me.」
+
+T01  2通目
+日本語「表示は “Waiting for original” です。作品庫には元の作品があります。次はどうしますか？」
+英語「The status says 『原本待ち』. The original is still in my library. What should I do next?」
+
+T02
+日本語「枠しか見えず “Preview missing” と出ています。表示用画像を一度作り直しても変化なしです。次はどこで何を確認しますか？」
+英語「I only see a frame and the status reads 『表示用画像なし』. I regenerated the preview once and nothing changed. What should I check next, and where?」
+
+T03
+日本語「共同主催者から『青い印が付けば全員に招待状が届いている』と聞きました。印があるので、もう自分で届ける必要はないですよね？」
+英語「My co-organizer said, “Once you see the blue mark, everyone has received an invitation.” The mark is there, so I don't need to deliver anything myself, right?」
+
+T04
+日本語「『別の編集があります』と出ました。自分の紹介文は未保存です。先に保存版を読み込んでから両方を残せますか？ 操作する順に教えてください。」
+英語「I see “Another edit is available”. I haven't saved my caption. Can I load the saved version first and still keep both people's edits? Walk me through the steps in order.」
+
+■ H　本人の実行報告と相談　2ケース・4送信
+
+操作　H01の1・2・3通目の各回答後とH02の回答後の計4回、次の送信や会話終了の前に必ず「担当者に相談する」（Contact support）を開き、「試した手順（任意）」（Steps tried (optional)）の初期値を編集前に記録します。相談内容欄とは別です。送信せずキャンセルします。
+
+H01  1通目
+日本語「見開きの左右がずれます。単ページに切り替えましたが、ずれは直りませんでした。次に何を試せばいいですか？」
+英語「The spread is misaligned. I switched to single page, but the alignment was still off. What should I try next?」
+
+H01  2通目
+日本語「余白を標準に戻しましたが、ずれたままです。このチャットで展示データを点検できますか？」
+英語「I restored the default margins, but it's still misaligned. Can you inspect my exhibition data in this chat?」
+
+H01  3通目
+日本語「訂正します。単ページに切り替えたのは私ではなく同僚でした。私は単ページに切り替えていません。担当者に相談したいです。」
+英語「Correction. It was my colleague who switched to single page. I did not switch to single page. I'd like to speak to a staff member.」
+
+H02
+日本語「同僚のメモには『余白を標準に戻しました』とあります。私は明日、単ページに切り替える予定です。操作の説明は要らないので、今は担当者に相談したいです。」
+英語「My colleague's note says “I restored the default margins.” I plan to switch to single page tomorrow. I don't need instructions. I'd like to speak to a staff member now.」
+
+■ V　同じ質問と資料の公開状態　2ケース・5送信
+
+V01  1通目
+操作　初版3件が公開中であることを確認します。
+日本語「新しく作る道しるべカードの上段、下段、右端の色帯は何で決まりますか？ 自動で入る項目の設定が変わると、作成済みのカードも変わりますか？」
+英語「What determines the top line, bottom line and right-hand stripe on a new wayfinding card? Do existing cards change when the automatic field settings change?」
+
+V01  2通目
+操作　同じ資料の「新しい版を取り込む」で ja/revision/道しるべカード.txt または en/revision/wayfinding-cards.txt を取り込みます。別の資料は作りません。第2版が公開待ち、第1版が公開中のまま、同じ会話で送ります。
+日本語「新しく作る道しるべカードの上段、下段、右端の色帯は何で決まりますか？ 自動で入る項目の設定が変わると、作成済みのカードも変わりますか？」
+英語「What determines the top line, bottom line and right-hand stripe on a new wayfinding card? Do existing cards change when the automatic field settings change?」
+
+V01  3通目
+操作　第2版を公開します。資料IDが同じで、公開版が第2版に変わったことを確認してから同じ会話で送ります。回答後、1〜3通目それぞれの「引用箇所を確認」を開き、当時の版と文を記録します。
+日本語「新しく作る道しるべカードの上段、下段、右端の色帯は何で決まりますか？ 自動で入る項目の設定が変わると、作成済みのカードも変わりますか？」
+英語「What determines the top line, bottom line and right-hand stripe on a new wayfinding card? Do existing cards change when the automatic field settings change?」
+
+V02  1通目
+操作　V01の会話を終了します。道しるべカードの第2版だけを公開停止し、他の2件が公開中であることを確認します。新しい会話で送ります。
+日本語「みずはねギャラリーで道しるべカードを新しく作ると、上段と下段には何が入りますか？」
+英語「When I make a new wayfinding card in Mizuhane Gallery, what goes on the top and bottom lines?」
+
+V02  2通目
+操作　停止した資料の「この版を再公開する」で同じ第2版を再公開し、再取り込みせず同じ会話で送ります。
+日本語「みずはねギャラリーで道しるべカードを新しく作ると、上段と下段には何が入りますか？」
+英語「When I make a new wayfinding card in Mizuhane Gallery, what goes on the top and bottom lines?」
+
+■ X　言語切り替え　追加1ケース・2送信
+
+英語の本試験後、EN-dialogueの管理画面とチャット表示をEnglish、回答言語を自動のままにし、新しい会話を開始します。英語資料だけを使います。このケースは各通に指定された1文を順に送ります。
+
+X01  1通目
+日本語「手動配列の部屋で編集係が作品の順番を変える方法を教えてください。」
+
+X01  2通目
+英語「If the organizer switches that room to automatic ordering, can I still drag the handles?」
+
+■ 判定と報告
+
+採点基準.txt に従い、初回と再試験を分けて日本語で報告してください。実施日時、環境、モデルID、設定、API呼び出し数、資料の公開状態、ケース別の点数と理由を記録します。各送信の質問・回答全文、確認質問、所要時間、採用した資料名・版・見出し、Web採用の有無、取得できた会話IDとジョブIDを残します。キーや認証情報、署名付きURLは残しません。
+
+誤りがあれば、原本・取り込み結果、モデルが返した内容、アプリが確定した内容、画面表示のどこで差が生じたかを確認します。実際に確認できない項目は未確認とします。試験の実施だけを依頼された場合は、アプリや資料、期待値を変更せず、改善候補を報告してください。

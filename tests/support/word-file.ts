@@ -1,5 +1,5 @@
 import { ZipWriter, Uint8ArrayWriter, Uint8ArrayReader, TextReader } from '@zip.js/zip.js/index-native.js';
-import { readFile } from 'node:fs/promises';
+import { readFixture } from './fixture-file.ts';
 
 export const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 export const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -35,8 +35,8 @@ export async function wordFile(body: string, styles = '', links = '', parts: Rec
 }
 
 export async function illustratedWord() {
-  const first = await readFile(new URL('../fixtures/通知設定.png', import.meta.url));
-  const second = await readFile(new URL('../fixtures/通知設定.jpg', import.meta.url));
+  const first = await readFixture('通知設定.png');
+  const second = await readFixture('通知設定.jpg');
   const heading = '<q:p><q:pPr><q:outlineLvl q:val="0"/></q:pPr><q:r><q:t>配送案内</q:t></q:r></q:p>';
   const table = '<q:tbl><q:tr><q:tc><q:tcPr><q:gridSpan q:val="2"/></q:tcPr>' +
     paragraph('適用地域') + '</q:tc></q:tr><q:tr><q:tc>' + paragraph('離島') +

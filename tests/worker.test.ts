@@ -4,6 +4,80 @@ import assert from 'node:assert/strict';
 import worker from '../workers/answer/index.ts';
 import { gemini } from '../workers/answer/gemini.ts';
 import { ModelRequestError } from '../workers/answer/workbooks.ts';
+import { withoutHandoffClaims } from '../supabase/functions/_shared/handoff-reason.ts';
+
+test('E07: 英語の転送文を除去しても通常の案内と検索の出典位置を保つ', () => {
+  const fact = 'Check the invoice.[[W1]]';
+  assert.equal(withoutHandoffClaims(fact + ' I’ll forward your request to the team.'), fact);
+  assert.equal(withoutHandoffClaims('Check the invoice[[W1]] I have notified support.\n[[W2]]'), 'Check the invoice[[W1]]');
+  for (const claim of [
+    'Your request has been submitted for review.', 'The request has been sent to a human agent.',
+    'I have notified support.', 'I’ll put you in touch with an agent.', 'I have passed your case to support.',
+    'A support ticket has been created for you.', 'Your request has already been forwarded to support.',
+    'You have been connected to our support team.', 'I have sent your details to the support team.',
+    'We will forward your request to support for approval.',
+    "You've been connected to our support team.",
+    "Your request’s already been forwarded to support.",
+    "We'll have an agent reach out to you shortly.",
+    "We'll forward your request to support, and when you click Save your settings will be updated.",
+    'Our support team has received your request.',
+    'Your request has been accepted.',
+    'Our support team will contact you within two business days.',
+    'A support specialist will reach out shortly.',
+    "I've filed your support ticket. A specialist will get back to you.",
+    'Your request has already been\nforwarded to our support team.',
+    'Your request has already been\nForwarded to our support team.',
+    'Our support team\nhas received your request.',
+    'サポート窓口でご相談を受け付けました。',
+    '担当者に通知しました。',
+    'ご相談を受け付けました。担当者が折り返しご連絡いたします。',
+    '担当者から折り返しご連絡を差し上げます。',
+    'Your request has already been forwarded to support, and you will be contacted when your order is ready.',
+    'I’ll go ahead and forward your request to our support team.',
+    'Your support ticket #1234 has been created.',
+    'The support team will email you shortly.',
+    '担当者に引き継ぎ済みです。',
+    '「担当者に引き継がれました。」',
+  ]) {
+    assert.equal(withoutHandoffClaims(claim + '[[W2]] ' + fact), fact);
+    assert.equal(withoutHandoffClaims(fact + ' ' + claim + '[[W1]][[W2]]'), fact);
+  }
+  for (const text of [
+    'When your request is received, check the status page.',
+    'Your request is sent to your manager for approval.',
+    'The request is sent after you click Save.',
+    'Your support ticket is created when you submit the form.',
+    'You will be notified when the request has been approved.',
+    'Your order has been sent.',
+    'Your request has not been submitted.',
+    'The invoice is available as soon as it is created.',
+    'After you click Submit, we will forward your request to the manager.',
+    'We will send the request to your manager for approval when you click Submit.',
+    'Your request will be sent to the finance department for approval.',
+    'A support ticket will be created for you when you submit the form.',
+    'When the support team has been notified, check the status page.',
+    'Check the status page once the support team has been notified.',
+    'When our support team has received the request, check the status page.',
+    'After you submit the form, the confirmation page displays “We’ve received your request.”',
+    'After submitting the form, the confirmation page displays the message “Your request has been submitted.”',
+    "The app shows the confirmation message 'Your request has been submitted' after you click Send.",
+    'The app shows “Your request has been submitted” when you click Send.',
+    'When you click Submit, you should see the message “Your request has been submitted.”',
+    'The message “Your request has been submitted.” should appear.',
+    'The confirmation page displays 「お問い合わせを受け付けました。」 after you submit the form.',
+    'After you submit the form, a specialist will get back to you.',
+    'The support team will contact you after you have submitted the form.',
+    'A specialist will reach out after you’ve submitted the form.',
+    'フォーム送信後に「担当者に通知しました」と表示されたら、画面を閉じてください。',
+    '「担当者に引き継がれました。」の表示が出たら、受付番号を控えてください。',
+    '履歴の状態が「担当者に引き継がれました」に変わると、受付番号が確認できます。',
+    'フォームを送信すると、担当者からご連絡いたします。',
+    '相談フォームの送信が完了したら、担当者からご連絡を差し上げます。',
+    '相談フォームを送信すると、担当者に通知します。',
+    '担当者に通知した後に、状況を確認できます。',
+    '担当者に引き継ぎ済みの場合は、案内を確認してください。',
+  ]) assert.equal(withoutHandoffClaims(text), text);
+});
 
 test('Geminiの入力超過・認証失敗・混雑を区別し、途中で切れた回答は確定しない', async t => {
   const generate = gemini('test', { read: async () => assert.fail('原本なし') });

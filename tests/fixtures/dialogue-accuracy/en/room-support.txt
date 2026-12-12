@@ -1,0 +1,29 @@
+# Mizuhane Gallery room support
+
+## Empty frames
+
+If visitors see a frame in place of an image, check the status on the placement. The appearance alone does not tell you which step to take.
+
+“Waiting for original” (原本待ち) means the placement is not linked to an original. Choose the existing original under “Relink work”. Regenerating the preview will not restore the link.
+
+“Preview missing” (表示用画像なし) means the original is linked but the display image is missing. Run “Regenerate preview” once. If the issue persists, check the last result in “Conversion history”. There is no need to keep regenerating the preview or replace the original.
+
+## Blue mark and invitations
+
+The blue mark on a room means the organizer has finished checking the layout. Adding the mark does not send invitations. To invite visitors, the organizer takes the invitation text from “Invitations” and delivers it personally. The gallery cannot tell whether a visitor received it.
+
+## Overlapping edits
+
+When “Another edit is available” appears, your unsaved caption and the caption saved by another person are not merged automatically. “Load saved version” discards your unsaved text.
+
+To keep both, first use “Set aside my text” to retain your unsaved words, then choose “Load saved version”. Manually add the relevant passages from the text you set aside. Check that both contributions are present before saving.
+
+## Misaligned spreads
+
+If the two sides of a spread do not line up, first try “Switch to single page”. If the alignment is still off on a single page, try “Restore default margins”. If neither helps, a staff member needs to inspect the exhibition data. This chat cannot inspect or change exhibition data.
+
+## Visitor notes
+
+At the monthly exhibition, once a visitor note is on display, even its author cannot rewrite the text.
+
+For the special exhibition “Star Walk”, the following rule takes precedence over the usual visitor note guidance. Only a gallery attendant may change the text after display. The author should ask an attendant for a correction.

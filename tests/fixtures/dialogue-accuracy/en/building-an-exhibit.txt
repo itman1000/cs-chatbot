@@ -1,0 +1,39 @@
+# Mizuhane Gallery guide for exhibitors
+
+## Removing a work
+
+A work has an original in the library and a placement in each room that displays it. Several rooms can share one original.
+
+To take it out of just one room, choose “Remove from this room” on the placement. The original and the placements in other rooms stay intact.
+
+“Delete original” in the library permanently removes the original and every placement that uses it in every room. This cannot be undone. If the intended scope is unclear, find out what should be kept before taking action.
+
+## Titles and captions
+
+The title belongs to the original. Editing the title in the library changes it in every room that uses that original. Each room keeps its own caption when the title changes.
+
+Each placement has its own caption. Editing a caption in one room leaves the captions in other rooms unchanged. Visitors see the line breaks entered in a caption.
+
+## Two kinds of cover
+
+To change a room cover, select a placement in that room and choose “Set as cover”. You cannot select a room cover directly from the library.
+
+To change the cover for the entire exhibition, add an image under “Banner image” in the exhibition overview. Room covers and the banner image are independent. Changing either leaves the other unchanged.
+
+## Changing the order
+
+In a room with manual ordering, an editor can drag the handle on a placement to reorder it. A viewer sees no handles.
+
+With automatic ordering, nobody sees handles, regardless of role. Only the organizer can switch the room to manual ordering. Editors should ask the organizer to make the switch.
+
+## Reuse on a gallery trail
+
+Only placements selected for the trail are evaluated. Unselected placements in the same room are excluded from the check.
+
+You can create the trail if every selected placement is marked “Reuse allowed”. A single selected placement marked “No reuse” prevents creation of the entire trail. Ineligible placements are never skipped automatically.
+
+## Visitor notes
+
+At the monthly exhibition, the author of a visitor note can rewrite its text even after the note goes on display.
+
+At special exhibitions, authors can normally edit the text of their own notes after display. A rule specific to the exhibition takes precedence over this general rule.

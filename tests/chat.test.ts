@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { deliverMail, resend, type SendMail } from '../workers/mail/deliver.ts';
 import { mailpit } from '../examples/mailpit.ts';
-import { fixtureLookup } from '../examples/fixture-lookup.ts';
+import { fixtureEnglishAnswer, fixtureLookup } from '../examples/fixture-lookup.ts';
 import { localOriginals } from '../examples/local-originals.ts';
 import { ingest, type Readers } from '../workers/ingest/ingest.ts';
 import { removeRetiredOriginals } from '../workers/ingest/cleanup.ts';
@@ -13,8 +13,9 @@ import answerWorker from '../workers/answer/index.ts';
 import { after, before, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createApi } from '../supabase/functions/api/handler.ts';
+import { sourceLocation } from '../app/messages.ts';
 import { serverAnswerDefault, type AnswerRoute } from '../supabase/functions/_shared/answer-models.ts';
 import { database, HttpError, type Rpc } from '../supabase/functions/_shared/db.ts';
 import {
@@ -28,14 +29,15 @@ import {
   type Generate,
 } from '../workers/answer/answer.ts';
 import { answerEngines } from '../workers/answer/models.ts';
-import { resolveAnswer } from '../workers/answer/corpus.ts';
-import { workbookInstructions } from '../workers/answer/workbooks.ts';
+import { answerInstructions, resolveAnswer } from '../workers/answer/corpus.ts';
+import { ModelRequestError, workbookInstructions } from '../workers/answer/workbooks.ts';
 import { solWebSearch } from '../workers/answer/sol-search.ts';
 import { generalSearch, researchClient, type SearchWeb } from '../workers/answer/research-client.ts';
 import type { AddressCheck, PageReader } from '../supabase/functions/_shared/web-research.ts';
 import { demoReferenceUrl, officeUrl, helpIndexUrl, pairingHelpUrl, indicatorUrl, readDemoReferencePage } from '../examples/demo-reference-page.ts';
 import { pageText } from '../supabase/functions/_shared/public-page.ts';
 import { attemptedStepsDraft } from '../supabase/functions/_shared/attempted-steps.ts';
+import { readFixture } from './support/fixture-file.ts';
 import { localDatabase } from './support/local-db.ts';
 import { simplePdf } from './support/pdf-file.ts';
 import { citedShippingCells } from './support/a13-shipping.ts';
@@ -240,7 +242,8 @@ test('優先参照先にはURLだけを登録し、必要になった時点の�
     assert.deepEqual(input.sources.map(source => source.documentId), [s.published.documentId]);
     if (!input.pages) {
       assert.deepEqual(input.referenceSites?.map(entry => entry.id), [site.id]);
-      return { kind:'research', sites:['R1'], terms:['窓口'] };
+      const sites = closes === '17時' ? ['R1', officeUrl] : [officeUrl, officeUrl + '?other', 'https://other.example.test/'];
+      return { kind:'research', sites, terms:['窓口'] };
     }
     return { kind:'answer', text:input.pages[0].text, cited:[input.pages[0].id] };
   };
@@ -879,6 +882,28 @@ test('公開仕様を項目ごとに照合し、不足分だけを再検索し�
   }
 });
 
+test('E09: 一般検索の引用で複数項目が未解決なら、追加検索で本文も照合する', async () => {
+  const url = 'https://museum.example.test/guide';
+  const facts = ['開館は9時です。', '閉館は18時です。', '休館は水曜日です。'];
+  let reads = 0;
+  const s = await setup(false, local, async address => {
+    reads++;
+    return pageText(address, facts.join(''), false);
+  }, async () => [{ url, title: '利用案内', text: facts[0] }]);
+  await answerJob(await s.post('美術館の開館と閉館と休館を教えてください。'), s.rpc, async (_, input) => {
+    if (!input.checkItems) return { kind: 'research', items: ['開館', '閉館', '休館'].map(label => ({ label, terms: [label] })) };
+    return { kind: 'findings', findings: input.checkItems.flatMap(({ item }) => {
+      const text = facts[item - 1];
+      const index = input.pages!.findIndex(page => page.text.includes(text));
+      return index < 0 ? [] : [{ item, text, evidence: [{ source: 'W' + (index + 1), quote: text }] }];
+    }) };
+  }, 'fixed', s.web.crawl, s.web.search);
+  const [turn] = await s.adminTurns();
+  assert.equal(reads, 1);
+  assert.equal(turn.answer, facts.join('\n'));
+  assert.deepEqual(turn.sources.map((source: { evidenceKind: string }) => source.evidenceKind), ['search_quote', 'page_body']);
+});
+
 test('複数項目の根拠が公開資料でそろえばサイト内調査や一般検索をせずに確定する', async () => {
   const s = await setup();
   const job = await s.post('法人契約の締日と支払期限は？');
@@ -904,7 +929,8 @@ test('社内台帳の集計は未確認項目を資料で再照合し、回答�
   }
   const question = 'IR-1204で再処理の対象になる出荷通知は合計何件ですか？ 採用した明細キーと内訳を示してください。AK-01の古い行、AK-03、別環境の行をどう扱ったかも教えてください。';
   const total = '再処理対象は520件です。';
-  const details = 'AK-01は改訂2の290件、AK-02は210件、AK-07は20件。AK-01の旧版、最新が取消のAK-03、大阪待機と東京検証は対象外です。';
+  const detailLines = ['AK-01は改訂2の290件、AK-02は210件、AK-07は20件。', 'AK-01の旧版、最新が取消のAK-03、大阪待機と東京検証は対象外です。'];
+  const details = detailLines.join('');
   const items = [{ label: '対象件数', terms: [] }, { label: '採用した明細と除外理由', terms: [] }];
   let scenario: '計画のみ' | '回答案あり' = '計画のみ';
   const phases: string[] = [];
@@ -935,8 +961,11 @@ test('社内台帳の集計は未確認項目を資料で再照合し、回答�
     assert.deepEqual(input.checkItems.map((item: { label: string }) => item.label), items.map(item => item.label));
     return output({ kind: 'findings', excelCells, findings: [
       { item: 1, text: total, evidence: [{ source }] },
-      { item: 2, text: details, evidence: [{ source }, { source: section, quote: '改訂番号が最大の行を採用する。' }] },
-    ] }, scenario === '計画のみ');
+      { item: 2, text: details, evidence: [
+        ...detailLines.map(claim => ({ source, claim })),
+        { source: section, claim: detailLines[0], quote: '改訂番号が最大の行を採用する。' },
+      ] },
+    ] }, true); // 明細と除外理由は合計件数だけの回答案からは引き継げない。
   });
   const external = async () => assert.fail('社内台帳の値を外部に照会した');
   for (scenario of ['計画のみ', '回答案あり'] as const) {
@@ -968,6 +997,30 @@ test('資料内の未確認項目だけを再照合し、根拠がない項目�
   await answerJob(await s.post('支払期限と、この請求の処理状況は？'), s.rpc, generate, 'fixed', external, external);
   assert.equal(checks, 1);
   assert.equal((await s.turns())[0].answer, deadline + '\n「個別の処理状況」については、参照した情報で裏付けを確認できませんでした。');
+});
+
+test('E09: 同じ資料で根拠の対応を再確認したら、同じ照合を繰り返さずに設定モデルへ渡す', async () => {
+  const s = await setup();
+  const primary = 'gpt-6.1-terra', retry = 'gpt-6.2-sol';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, {
+    expectedVersion: 1, answerModel: primary, retryModel: retry,
+  })).status, 200);
+  const calls: string[] = [];
+  const terms = { item: 1, text: '請求書払いを選べます。', evidence: [{ source: 'S1', quote: '請求書払い' }] };
+  const unscoped = { item: 2, text: '締め日は月末です。お支払いは翌月20日までです。',
+    evidence: [{ source: 'S1', quote: '月末締めで、支払期限は翌月20日です。' }] };
+  const verified = { item: 2, text: '月末締めで、翌月20日までにお支払いください。', evidence: unscoped.evidence };
+  await runAnswerJob(await s.post('請求書払いの可否と日程は？'), s.rpc, model => ({
+    model, generate: async (_, input) => {
+      calls.push(model);
+      if (!input.checkItems) return { kind: 'research', items: [{ label: '可否' }, { label: '日程' }],
+        findings: [terms, unscoped] };
+      assert.deepEqual(input.checkItems, [{ item: 2, label: '日程' }]);
+      return { kind: 'findings', findings: [model === retry ? verified : unscoped] };
+    },
+  }));
+  assert.deepEqual(calls, [primary, primary, retry]);
+  assert.equal((await s.turns())[0].answer, terms.text + '\n' + verified.text);
 });
 
 test('優先サイトの登録では形式・認証情報・変換後のURL長を検証する', async () => {
@@ -1009,7 +1062,7 @@ test('進行中の問い合わせを所属管理者が読み取り、終了・�
   const original = await (await s.call(citationPath(s.botId, cited), actor)).json();
   assert.match(original.text, /翌月20日/);
   assert.deepEqual(data.turns, [{
-    jobId: job, question: item.question, answer: '支払期限は翌月20日です。', status: 'answered',
+    jobId: job, question: item.question, answer: '支払期限は翌月20日です。', answerLanguage: 'ja', status: 'answered',
     sources: [{ documentId: s.published.documentId, sectionId: cited.sectionId, title: s.publication.title, version: 1, location: '青波便の支払方法 › 請求書払い' }],
   }]);
   assert.ok(data.remainingMs > 0);
@@ -1855,6 +1908,97 @@ test('直接回答では対象を絞れるときに一問だけ聞き、直前�
   assert.match((await s.turns()).at(-1).answer, /この質問に答えるための情報は見つかりませんでした。$/);
 });
 
+test('本人の選択を検索で決めず、独立した回答の出典を残して一つ尋ねる', async () => {
+  const s = await setup();
+  const ask = '受取場所と受取日時のどちらを変更しますか？';
+  const fact = '支払期限は翌月20日です。';
+  const calls: string[] = [];
+  await answerJob(await s.post('支払期限は？ 受取を変更したいです。'), s.rpc, async (_, input) => {
+    calls.push(input.checkItems ? 'check' : 'plan');
+    return { kind: 'research', items: [
+      { label: '支払期限', terms: [] },
+      { label: '変更したい対象', terms: ['受取'], askUser: ask },
+    ], findings: [
+      { item: 1, text: fact, evidence: [{ source: 'S1', quote: '支払期限は翌月20日' }] },
+      { item: 2, text: '受取日時を変更します。', evidence: [{ source: 'S1', quote: '月末締め' }] },
+    ] };
+  }, 'fixed', undefined, async () => { calls.push('search'); return []; });
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, fact + '\n' + ask);
+  assert.equal(turn.sources.length, 1);
+  assert.deepEqual(calls, ['plan']);
+});
+
+test('手順の一部に検索語が付いても、登録資料でそろう場合は外部検索しない', async () => {
+  const s = await setup();
+  const first = { item: 1, text: '法人契約では請求書払いを選べます。',
+    evidence: [{ source: 'S1', quote: '法人契約では請求書払いを選べます。' }] };
+  const second = { item: 2, text: '支払期限は翌月20日です。',
+    evidence: [{ source: 'S1', quote: '支払期限は翌月20日です。' }] };
+  for (const found of [false, true]) {
+    const checks: number[][] = [];
+    let searches = 0;
+    await answerJob(await s.post('法人の請求書払いの選び方と支払期限を教えてください。'), s.rpc, async (_, input) => {
+      if (!input.checkItems) return { kind: 'research', goal: '操作手順', terms: ['請求書払い'],
+        items: [{ label: '支払方法の選択', terms: [] }, { label: '支払期限', terms: ['支払期限'] }],
+        findings: found ? [first] : [] };
+      checks.push(input.checkItems.map(item => item.item));
+      return { kind: 'findings', findings: found ? [second] : [first, second] };
+    }, 'fixed', undefined, async () => { searches++; return []; });
+    assert.deepEqual(checks, [found ? [2] : [1, 2]]);
+    assert.equal(searches, 0);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, first.text + '\n' + second.text);
+    assert.equal(turn.sources.length, 1);
+  }
+});
+
+test('資料にない手順は元の検索語で調べ、公式情報の指定時は先に外部を確認する', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/settings';
+  const text = '通知設定で受信方法を選択します。';
+  for (const explicit of [false, true]) {
+    const calls: string[] = [];
+    const question = '法人の支払方法と、通知設定の手順を' + (explicit ? '公式サイトで調べて' : '教えて') + 'ください。';
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (!input.checkItems) return { kind: 'research', goal: '操作手順', items: [
+        { label: '法人の支払方法', terms: [] }, { label: '通知設定', terms: ['通知設定'] },
+      ], findings: [{ item: 1, text: '法人契約では請求書払いを選べます。',
+        evidence: [{ source: 'S1', quote: '法人契約では請求書払いを選べます。' }] }] };
+      calls.push(input.pages?.length ? 'web' : 'local');
+      return { kind: 'findings', findings: input.pages?.length ?
+        [{ item: 2, text, evidence: [{ source: 'W1', quote: text }] }] : [] };
+    }, 'fixed', undefined, async (_job, _token, _words, _start, _deadline, _goal, targets) => {
+      calls.push('search');
+      assert.deepEqual(targets, [['通知設定']]);
+      return [{ url, foundUrl: url, title: '設定', evidenceKind: 'page_body', text, retrievedAt: new Date().toISOString() }];
+    });
+    assert.deepEqual(calls, explicit ? ['search', 'web'] : ['local', 'search', 'web']);
+    assert.equal((await s.adminTurns()).at(-1).sources.length, 2);
+  }
+});
+
+test('本人の選択を待つ間も、独立した未確認項目だけを検索する', async () => {
+  const s = await setup();
+  const ask = '変更したいのは受取場所ですか、日時ですか？';
+  const fact = '窓口は午後5時までです。';
+  const targets: unknown[] = [];
+  await answerJob(await s.post('受取の変更と窓口の営業時間について教えてください。'), s.rpc, async (_, input) => {
+    if (!input.checkItems) return { kind: 'research', items: [
+      { label: '受取の変更', terms: ['受取'], askUser: ask },
+      { label: '営業時間', terms: ['営業時間'] },
+    ] };
+    assert.deepEqual(input.checkItems.map(item => item.item), [2]);
+    return { kind: 'findings', findings: [{ item: 2, text: fact, evidence: [{ source: 'W1', quote: fact }] }] };
+  }, 'fixed', undefined, async (_job, _lease, _terms, _usage, _deadline, _goal, terms) => {
+    targets.push(terms);
+    const url = 'https://service.example.test/hours';
+    return [{ evidenceKind: 'page_body', url, foundUrl: url, text: fact, title: '営業時間', retrievedAt: new Date().toISOString() }];
+  });
+  assert.deepEqual(targets, [[['営業時間']]]);
+  assert.equal((await s.turns()).at(-1).answer, fact + '\n' + ask);
+});
+
 test('調査で根拠を得られなくても、利用者が補える場合だけ具体的な確認質問を返す', async () => {
   const s = await setup();
   const clarify = {kind:'clarify',text:'本体ラベルの型番を教えてください。'};
@@ -1957,7 +2101,8 @@ test('終了は再送でき、終了後の遅延回答・閲覧を拒み、通�
 test('会話設定は所属管理者だけが変更でき、競合した保存と不正な値を拒否する', async () => {
   const s = await setup();
   const path = '/admin/bots/' + s.botId + '/chat-settings';
-  const initial = { version: 1, idleMinutes: 30, retentionMinutes: 1, answerModel: 'default', answerTimeoutSeconds: 120, retryModel: 'none', solRetryEnabled: false };
+  const initial = { version: 1, idleMinutes: 30, retentionMinutes: 1, answerModel: 'default', answerTimeoutSeconds: 120, retryModel: 'none', solRetryEnabled: false,
+    displayLanguage: 'ja', answerLanguage: 'ja', mailLanguage: 'ja' };
   assert.deepEqual(await (await s.call(path, actor)).json(), initial);
   const change = { expectedVersion: 1, idleMinutes: 10, retentionMinutes: 5 };
   for (const token of [s.key, other]) {
@@ -1976,6 +2121,82 @@ test('会話設定は所属管理者だけが変更でき、競合した保存�
   assert.deepEqual(await (await s.call(path, actor)).json(), { ...initial, version: 2, idleMinutes: 10, retentionMinutes: 5 });
   const { botId } = await (await s.call('/admin/bots', actor, { name: '別のボット' })).json();
   assert.deepEqual(await (await s.call('/admin/bots/' + botId + '/chat-settings', actor)).json(), initial);
+});
+
+test('E01–E02: チャット表示と回答の言語を個別に保存し、質問の受付時に回答言語を確定する', async () => {
+  const s = await setup();
+  const settings = '/admin/bots/' + s.botId + '/chat-settings';
+  const conversations = '/chat/conversations';
+  const earlier = await s.post();
+  assert.deepEqual(await (await s.call(conversations, s.key)).json(), { displayLanguage: 'ja' });
+  assert.equal((await s.call(conversations, s.key, undefined, 'member-a', 'https://other.example.test')).status, 401);
+  const change = { expectedVersion: 1, displayLanguage: 'en', answerLanguage: 'auto' };
+  assert.equal((await s.call(settings, other, change)).status, 404);
+  assert.equal((await s.call(settings, actor, { ...change, answerLanguage: 'fr' })).status, 400);
+  assert.equal((await s.call(settings, actor, { ...change, mailLanguage: 'auto' })).status, 400);
+  assert.equal((await s.call(settings, actor, change)).status, 200);
+  assert.equal((await s.call(settings, actor, change)).status, 409);
+  assert.deepEqual(await (await s.call(conversations, s.key)).json(), { displayLanguage: 'en' });
+  const activeChats = await local.db.query('select c.id from cs_private.conversations c join cs_private.installations i on i.id=c.installation_id where i.bot_id=$1', [s.botId]);
+  assert.deepEqual(activeChats.rows, [{ id: s.conversationId }]);
+
+  const english = await s.post('When is my invoice due?');
+  const japanese = await s.post('請求書の支払期限を教えてください。');
+  assert.equal((await s.call(settings, actor, { expectedVersion: 2, answerLanguage: 'en' })).status, 200);
+  const englishAnswer = 'Invoices are due on the 20th of the following month.';
+  const englishModel: Generate = async (_name, input) => {
+    assert.equal(input.answerLanguage, 'en');
+    assert.match(answerInstructions(input), /answer text, clarification questions, and follow-up reasons in English/);
+    assert.ok(input.sources.some(source => source.text.includes('翌月20日')));
+    return { kind: 'answer', text: englishAnswer, cited: [input.sources[0].id] };
+  };
+  const japaneseModel: Generate = async (name, input, start) => {
+    assert.equal(input.answerLanguage, 'ja');
+    return model(name, input, start);
+  };
+  await answerJob(earlier, s.rpc, japaneseModel, 'fixed');
+  await answerJob(english, s.rpc, englishModel, 'fixed');
+  await answerJob(japanese, s.rpc, japaneseModel, 'fixed');
+  assert.equal((await s.turns())[1].answer, englishAnswer);
+
+  const preview = '/admin/bots/' + s.botId + '/test-chat/conversations';
+  const { conversationId } = await (await s.call(preview, actor, {})).json();
+  const chat = preview + '/' + conversationId;
+  const posted = await s.call(chat + '/messages', actor, { requestId: randomUUID(), text: '請求書の支払期限はいつですか？' });
+  assert.equal(posted.status, 202);
+  await answerJob((await posted.json()).jobId, s.rpc, englishModel, 'fixed');
+  assert.equal((await (await s.call(chat, actor)).json()).turns[0].answer, englishAnswer);
+  const timedOut = await s.post('What happens after the deadline?');
+  await local.db.query("update cs_private.turns set answer_deadline=clock_timestamp()-interval '1 second' where id=$1", [timedOut]);
+  assert.match((await s.turns()).at(-1).answer, /timed out/i);
+});
+
+test('E03: 英語の通知は受付時の設定を使い、利用者の原文を保持する', async () => {
+  const s = await setup();
+  const settings = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(settings, actor, { expectedVersion: 1, mailLanguage: 'en' })).status, 200);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/handoff-settings', actor,
+    { expectedVersion: 1, email: 'agent@example.test', days: 7 })).status, 200);
+  const question = '請求金額を確認してください。';
+  const summary = 'Could you check this invoice?';
+  const attemptedSteps = 'I checked the billing page.';
+  await s.post(question);
+  const accepted = await s.call(s.chat + '/handoffs', s.key, {
+    requestId: randomUUID(), replyTo: 'member@example.test', summary, attemptedSteps, consented: true,
+  });
+  assert.equal(accepted.status, 202);
+  assert.equal((await s.call(settings, actor, { expectedVersion: 2, mailLanguage: 'ja' })).status, 200);
+  const { handoffId } = await accepted.json();
+  let email: { subject: string; text: string } | undefined;
+  await deliverMail(handoffId, s.rpc, mailConfig, async (_id, payload) => {
+    email = JSON.parse(payload);
+    return { state: 'sent', id: 'test-english' };
+  });
+  assert.equal(email?.subject, 'New support request');
+  assert.ok(email.text.includes('Question\n' + question));
+  assert.ok(email.text.includes('Request\n' + summary));
+  assert.ok(email.text.includes('Steps tried\n' + attemptedSteps));
+  assert.ok(email.text.includes('&handoff=' + handoffId));
 });
 
 test('選択候補から外れたモデルは新規指定を拒否し、保存済みの設定と受付済みの再試行を維持する', async t => {
@@ -2040,28 +2261,37 @@ test('Q08で台帳の値を転記しただけの項目を検出し、原質問�
     if (url.endsWith('/v1/files')) return Response.json({id:'file-q08-coverage'});
     const req = JSON.parse(String(init.body)), input = JSON.parse(req.input[2].content);
     const book = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
+    assert.deepEqual(req.reasoning, req.model === terra ? { effort: 'low' } : undefined);
     const local = {source:book}, web = {source:'W1',quote:rule}, cells = [{source:book,sheet:'キュー設定',range:'A6:I6'}];
     calls.push(req.model);
     let result: object;
     if (input.reviewComparison) {
       assert.equal(req.model,terra);
       assert.equal(input.question,question);
-      assert.deepEqual(input.reviewComparison.map((f: {cited:string[]}) => f.cited),[[book,'W1'],[book],[book]]);
-      result = {kind:'coverage',missing:gaps,excelCells:cells,findings:corrections.map((text,i) => ({
-        item:i+1,text,evidence:scenario === '点検で補完' ? [local,web] : [local],
-      }))};
+      assert.deepEqual(input.reviewComparison.slice(0, 3).map((f: {cited:string[]}) => f.cited),[[book,'W1'],[book],[book]]);
+      for (const row of input.reviewComparison.slice(0, 3))
+        assert.deepEqual(row.workbookRanges, [{ source: book, ranges: ['キュー設定 A6:I6'] }]);
+      if (input.reviewComparison.length > 3) {
+        assert.equal(scenario, '再試行');
+        assert.deepEqual(input.reviewComparison.slice(3).map((f: { text: string }) => f.text), corrections);
+        result = {kind:'coverage',missing:[]};
+      } else {
+        result = {kind:'coverage',missing:gaps,excelCells:cells,findings:corrections.map((text,i) => ({
+          item:i+1,text,evidence:scenario === '点検で補完' ? [local,web] : [local],
+        }))};
+      }
     } else if (!input.checkItems) {
       result = {kind:'research',terms:['AWS'],items:[{label:'必須条件',terms:['AWS']},
         {label:'バッチ窓と可視性の設定値',terms:[]},{label:'台帳の最大受信回数',terms:[]}],excelCells:cells,
         findings:[{item:2,text:'バッチ窓15秒、可視性240秒です。',evidence:[local]},
           {item:3,text:'現在の最大受信回数は3です。',evidence:[local]}]};
-    } else if (req.model === terra) {
+    } else if (req.model === terra && input.checkItems.some((item: { item: number }) => item.item === 1)) {
       result = {kind:'findings',findings:[{item:1,text:'45秒は240秒以下で必須条件を満たします。',evidence:[local,{source:'W1',quote:minimum}]}],excelCells:cells};
     } else {
       assert.deepEqual(input.checkItems,gaps.map((label,i) => ({item:4+i,label,compareSources:true})));
       assert.equal(input.answerDraft,undefined);
       assert.equal(input.reviewComparison,undefined);
-      result = {kind:'findings',excelCells:cells,findings:corrections.map((text,i) => ({
+      result = {kind:'findings',excelCells:cells,findings:req.model === terra ? [] : corrections.map((text,i) => ({
         item:4+i,text:text + '[[W1]]',evidence:scenario === '片側の根拠' ? (i ? [local] : [web]) : [local,web],
       }))};
     }
@@ -2088,7 +2318,9 @@ test('Q08で台帳の値を転記しただけの項目を検出し、原質問�
         assert.ok(link.offsets.includes(turn.answer.indexOf(line)+line.length));
       }
     }
-    assert.deepEqual(calls.splice(0),scenario === '点検で補完' ? [terra,terra,terra] : [terra,terra,terra,sol]);
+    const expected = scenario === '点検で補完' ? [terra,terra,terra] : [terra,terra,terra,terra,sol];
+    if (scenario === '再試行') expected.push(terra);
+    assert.deepEqual(calls.splice(0), expected);
   }
 });
 
@@ -2103,7 +2335,8 @@ test('Q08でAstraの出力が上限に達した工程だけをTerraで1回再試
   assert.equal((await s.call(settings, actor, { expectedVersion:1, answerModel:astra, retryModel:terra })).status, 200);
   const question = '東京本番の台帳とAWSの推奨値を照合してください。';
   const url = 'https://docs.example.test/sqs', quote = '可視性は関数タイムアウトの6倍にバッチウィンドウを加えます。';
-  const fact = '関数45秒は可視性240秒以内です。推奨285秒には45秒不足します。';
+  const facts = ['関数45秒は可視性240秒以内です。', '推奨285秒には45秒不足します。'];
+  const fact = facts.join('');
   const search: SearchPages = async () => [{ url,foundUrl:url,title:'SQS仕様',text:quote,evidenceKind:'page_body',retrievedAt:new Date().toISOString() }];
   const select = answerEngines({ OPENAI_API_KEY:'test' }, s.storage);
   const cases = ['初回', '根拠照合', '再試行も上限', 'フィルター', '理由不明'] as const;
@@ -2115,7 +2348,8 @@ test('Q08でAstraの出力が上限に達した工程だけをTerraで1回再試
     assert.deepEqual(req.tools[0].container.file_ids, ['file-q08']);
     assert.equal(req.max_output_tokens, 4000);
     if (req.model === terra) assert.match(req.input[0].content, /出力上限に達しました/);
-    const truncates = scenario === '再試行も上限' || (req.model === astra && (scenario === '根拠照合' ? !!input.checkItems : !input.checkItems));
+    const truncates = !input.reviewComparison && (scenario === '再試行も上限' ||
+      (req.model === astra && (scenario === '根拠照合' ? !!input.checkItems : !input.checkItems)));
     if (truncates) {
       const reason = scenario === '初回' || scenario === '再試行も上限' ? 'max_output_tokens' : scenario === 'フィルター' ? 'content_filter' : undefined;
       return Response.json({status:'incomplete',incomplete_details:reason ? {reason} : null,
@@ -2123,7 +2357,10 @@ test('Q08でAstraの出力が上限に達した工程だけをTerraで1回再試
         output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'途切れた回答'}]}]});
     }
     const source = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
-    const result = input.checkItems ? {kind:'findings',findings:[{item:1,text:fact,evidence:[{source},{source:'W1',quote}]}],
+    const result = input.reviewComparison ? { kind: 'coverage', missing: [] }
+      : input.checkItems ? {kind:'findings',findings:[{item:1,text:fact,evidence:[
+        ...facts.map(claim => ({source,claim})),{source:'W1',claim:facts[1],quote},
+      ]}],
       excelCells:[{source,sheet:'キュー設定',range:'A6:I6'}]} : {kind:'research',items:[{label:'可視性の必須条件と推奨値',terms:['AWS']}]};
     return Response.json({status:'completed',output:[
       ...(input.checkItems ? [{type:'code_interpreter_call',status:'completed'}] : []),
@@ -2143,6 +2380,7 @@ test('Q08でAstraの出力が上限に達した工程だけをTerraで1回再試
     if (scenario === '根拠照合') expected.push({model:astra,purpose:'evidence_check'});
     if (retry) expected.push({model:terra,purpose:scenario === '根拠照合' ? 'evidence_check' : 'answer'});
     if (scenario === '初回') expected.push({model:astra,purpose:'evidence_check'});
+    if (success) expected.push({model:astra,purpose:'evidence_check'});
     assert.deepEqual(calls.rows, expected);
     assert.deepEqual((await local.db.query('select answer,failure_reason,verification_retry_reason from cs_private.turns where id=$1',[job])).rows,
       [{answer:success ? fact : null,failure_reason:success ? null : retry ? 'output_token_limit' : 'openai_incomplete',
@@ -2176,7 +2414,10 @@ test('Sol再試行は受付時の設定に従い、Excelの失敗箇所だけを
     const input = JSON.parse(req.input[2].content);
     const source = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
     let result: object;
-    if (!input.checkItems) {
+    if (input.reviewComparison) {
+      assert.deepEqual(input.reviewComparison.map((row: { text: string }) => row.text), [answer]);
+      result = { kind: 'coverage', missing: [] };
+    } else if (!input.checkItems) {
       result = { kind: 'research', items: [{ label: '可視性の推奨値との差', terms: ['AWS'] }] };
     } else {
       assert.equal(input.pages[0].text, page.text);
@@ -2206,7 +2447,7 @@ test('Sol再試行は受付時の設定に従い、Excelの失敗箇所だけを
   assert.equal((await s.call(settings, actor, { expectedVersion: 3, solRetryEnabled: false })).status, 200);
   await runAnswerJob(job, s.rpc, select, undefined, search);
   await runAnswerJob(job, s.rpc, select, undefined, search);
-  assert.deepEqual(models.splice(0), [terra, terra, sol]);
+  assert.deepEqual(models.splice(0), [terra, terra, sol, terra]);
   assert.equal(searches, 2);
   const turn = (await s.adminTurns()).at(-1);
   assert.equal(turn.answer, answer);
@@ -2216,6 +2457,7 @@ test('Sol再試行は受付時の設定に従い、Excelの失敗箇所だけを
     { model: terra, purpose: 'answer', outcome: 'succeeded' },
     { model: terra, purpose: 'evidence_check', outcome: 'failed' },
     { model: sol, purpose: 'evidence_check', outcome: 'succeeded' },
+    { model: terra, purpose: 'evidence_check', outcome: 'succeeded' },
   ]);
 
   assert.equal((await s.call(settings, actor, { expectedVersion: 4, solRetryEnabled: true })).status, 200);
@@ -2321,6 +2563,102 @@ test('社内資料の調査を早期終了した場合も根拠不足は再試�
     await runAnswerJob(job, s.rpc, model => ({ model, generate }), undefined, async () => assert.fail('外部検索は不要'));
     assert.deepEqual(models, primary === 'handoff' ? [terra,terra,sol] : [terra,terra]);
     assert.equal((await s.turns()).at(-1).answer, primary === 'clarify' ? clarify.text : fact.text);
+  }
+});
+
+test('再検証で判明した個別確認の理由を未解決項目に反映する', async () => {
+  const s = await setup();
+  const settings = '/admin/bots/' + s.botId + '/chat-settings';
+  const primary = 'gpt-6.1-terra', retry = 'gpt-6.2-sol';
+  assert.equal((await s.call(settings, actor, { expectedVersion:1, answerModel:primary, retryModel:retry })).status, 200);
+  const fallback = { kind:'handoff', text:'締切の改定日を確認できません。' };
+  const detail = '締切の記載が資料によって異なり、優先順位を確認できません。';
+  const items = [{ label:'締切の改定日', terms:[], ifUnresolved:fallback }, { label:'現行の締切', terms:[] }];
+  for (const scope of [undefined, 2, 3]) {
+    const generate: Generate = async (model, input) => {
+      if (!input.checkItems) return { kind:'research', items };
+      if (model === primary) return { kind:'findings', findings:[] };
+      return { kind:'handoff', item:scope, text:detail + '担当者に引き継ぎました。', findings:[] };
+    };
+    const job = await s.post('支払期限の改定日と現在の締切を確認できますか？');
+    await runAnswerJob(job, s.rpc, model => ({ model, generate }), undefined, async () => []);
+    const answer = (await s.turns()).at(-1).answer;
+    if (scope === undefined) assert.equal(answer, detail);
+    else if (scope === 2) assert.equal(answer, fallback.text + '\n' + detail);
+    else {
+      assert.match(answer, /締切の改定日.*\n.*現行の締切/u);
+      assert.ok(!answer.includes(detail));
+    }
+  }
+});
+
+test('再試行で利用者への質問が見つかったとき、確定した項目を保ち対象項目の引き継ぎ案を更新する', async () => {
+  const primary = 'gpt-6.1-terra', retry = 'gpt-6.2-sol';
+  const fact = { item: 1, text: '支払期限は翌月20日です。', evidence: [{ source: 'S1', quote: '翌月20日' }] };
+  const fallback = { kind: 'handoff', text: '個別の確認が必要です。' };
+  const question = 'どの支払方法を利用していますか？';
+  for (const item of [2, undefined, 1, 3]) {
+    const s = await setup();
+    await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerModel: primary, retryModel: retry });
+    const generate: Generate = async (model, input) => {
+      if (!input.checkItems) return { kind: 'research', items: [
+        { label: '支払期限', terms: [] }, { label: '支払場所', terms: [], ifUnresolved: fallback },
+      ], findings: [fact] };
+      return model === retry ? { kind: 'clarify', item, text: question } : { kind: 'findings', findings: [] };
+    };
+    await runAnswerJob(await s.post('支払期限と支払場所を教えてください。'), s.rpc, model => ({ model, generate }), undefined, async () => []);
+    const turn = (await s.adminTurns()).at(-1);
+    if (item === 2 || item === undefined) assert.equal(turn.answer, fact.text + '\n' + question);
+    else {
+      assert.ok(turn.answer.includes(fallback.text));
+      assert.ok(!turn.answer.includes(question));
+    }
+    assert.equal(turn.sources.length, 1);
+  }
+});
+
+test('条件確認と併せて案内する窓口は、資料で検証できた追加情報だけを表示する', async () => {
+  const ask = '初回の発行ですか、それとも再発行ですか？';
+  const issuer = '会員証は事務局が発行します。';
+  const location = '受け取りは北棟の受付にお越しください。';
+  for (const valid of [true, false]) {
+    const s = await setup();
+    await s.call(s.documents, actor, { title: '会員案内', text: issuer + location, publish: true });
+    await answerJob(await s.post('会員証はどこで受け取りますか？ 手数料はいくらですか？'), s.rpc, async (_, input) => {
+      const source = 'S' + (input.sources.findIndex(section => section.title === '会員案内') + 1);
+      if (!input.checkItems) return { kind: 'research', items: [
+        { label: '発行元', terms: [] }, { label: '手数料', terms: [], askUser: ask },
+      ], findings: [{ item: 1, text: issuer, evidence: [{ source, quote: issuer }] }] };
+      assert.deepEqual(input.reviewLocation, { answered: [issuer], awaiting: [ask] });
+      return { kind: 'findings', findings: [{ item: input.checkItems[0].item, text: location,
+        evidence: [{ source, quote: valid ? location : '資料にない窓口' }] }] };
+    }, 'fixed', undefined, async () => assert.fail('追加のWeb検索は不要'));
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, [issuer, ...(valid ? [location] : []), ask].join('\n'));
+    assert.equal(turn.sources.length, 1);
+  }
+});
+
+test('照合の指定が重複しても、質問で指定した資料同士と外部基準との照合を区別する', async () => {
+  const s = await setup();
+  for (const [question, external] of [
+    ['Does the billing guide supersede the delivery guide?', false],
+    ['Compare the billing guide and the official policy.', true],
+  ] as const) {
+    let checked = false;
+    const generate: Generate = async (_model, input) => {
+      if (!input.checkItems) return { kind:'research', items:[{ label:'Which rule applies', terms:external ? ['official policy'] : [], compareDocuments:true, compareSources:true }] };
+      checked = true;
+      assert.deepEqual(input.checkItems[0], { item:1, label:'Which rule applies',
+        ...(external ? { compareSources:true } : { compareDocuments:true }) });
+      return { kind:'handoff', text:'The two sources disagree on the deadline.' };
+    };
+    const url = 'https://example.test/policy';
+    const search: SearchPages = async () => [{ url, foundUrl:url, title:'Policy', text:'See the policy terms.',
+      evidenceKind:'page_body', retrievedAt:new Date().toISOString() }];
+    await answerJob(await s.post(question), s.rpc, generate, 'fixed', undefined, search);
+    assert.ok(checked, question);
+    assert.equal((await s.turns()).at(-1).answer.includes('two sources disagree'), !external);
   }
 });
 
@@ -2646,7 +2984,7 @@ test('A17: Excel原本・調査用DB・回答確定の実通信を期限で切�
     disconnected = once(res, 'close');
     req.resume();
     // Stall before headers for search context, and in the body for Storage and completion.
-    if (!req.url!.endsWith('/cs_web_search_context')) res.write('1');
+    if (!req.url!.endsWith('/cs_web_search_history')) res.write('1');
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -2665,7 +3003,7 @@ test('A17: Excel原本・調査用DB・回答確定の実通信を期限で切�
     external.push(String(input));
     throw new Error('unexpected_provider_request');
   });
-  const stages = ['openai', 'anthropic', 'google', 'cs_web_search_context', 'cs_complete', 'cs_retry', 'cs_fail_answer'];
+  const stages = ['openai', 'anthropic', 'google', 'cs_web_search_history', 'cs_complete', 'cs_retry', 'cs_fail_answer'];
   for (const [index, stage] of stages.entries()) {
     const workbook = !stage.startsWith('cs_');
     const answerModel = ['gpt-6.2-sol', 'claude-opus-5-5', 'gemini-4-neon'][index] ?? 'gpt-6.2-sol';
@@ -2758,6 +3096,115 @@ test('中断の記録が届かなくても次の照会で時間切れを確定�
   assert.match(turn.answer, /中断/);
   await runAnswerJob(job, s.rpc, () => assert.fail('期限後のモデル呼び出し'));
   assert.equal(modelCalls, 1);
+});
+
+test('E10: 独立した社内照合と比較用の一般検索を並行し、社内照合には検索結果を混ぜない', async () => {
+  const s = await setup();
+  for (const attempts of [1, 2]) {
+    const question = '請求書払いの期限を教えて。公開規定の期限と比較して何日早いですか？';
+    const url = 'https://help.example.test/billing', rule = '公開規定の期限は翌月25日です。';
+    const local = '支払期限は翌月20日です。', difference = '公開規定の翌月25日より5日早いです。';
+    let searches = 0, reviewed = false;
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      const source = { source: 'S1', quote: '翌月20日' };
+      if (input.reviewComparison) {
+        reviewed = true;
+        return { kind: 'coverage', missing: [] };
+      }
+      if (!input.checkItems) return { kind: 'research', terms: ['公開規定'], sites: [], items: [
+        { label: '請求書払いの期限', terms: [] }, { label: '公開規定との比較', terms: ['公開規定'], compareSources: true },
+      ] };
+      if (!input.pages?.length) {
+        assert.deepEqual(input.checkItems.map(i => i.item), [1]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(searches, attempts);
+        assert.deepEqual(input.pages, []);
+        return { kind: 'findings', findings: [{ item: 1, text: local, evidence: [source] }] };
+      }
+      assert.deepEqual(input.checkItems.map(i => i.item), [2]);
+      return { kind: 'findings', findings: [{ item: 2, text: difference, evidence: [source, { source: 'W1', quote: rule }] }] };
+    }, 'fixed', undefined, async (_job, _lease, _terms, _start, _deadline, _goal, targets) => {
+      searches++;
+      assert.deepEqual(targets, [['公開規定']]);
+      if (searches < attempts) return [];
+      return [{ url, foundUrl: url, title: '請求書の期限', text: rule, evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }];
+    });
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(searches, attempts);
+    assert.equal(reviewed, true);
+    assert.equal(turn.answer, local + '\n' + difference);
+    assert.equal(turn.sources.length, 2);
+  }
+});
+
+test('E10: 社内集計と並行する照合も優先サイトから始め、足りない場合だけ検索する', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/policy', external = 'https://billing.example.test/terms';
+  await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url });
+  const question = '支払期限と、公開規定より何日早いかを教えてください。';
+  const rule = '公開規定の期限は翌月25日です。', local = '支払期限は翌月20日です。';
+  const difference = '公開規定の翌月25日より5日早いです。';
+  for (const scenario of ['enough', 'missing', 'temporary failure']) {
+    const enough = scenario === 'enough';
+    let localCalls = 0;
+    const sequence: string[] = [];
+    const job = await s.post(question);
+    await answerJob(job, s.rpc, async (_, input) => {
+      const source = { source: 'S1', quote: '翌月20日' };
+      if (input.reviewComparison) return { kind: 'coverage', missing: [] };
+      if (!input.checkItems) return { kind: 'research', terms: ['公開規定'], sites: ['R1'], items: [
+        { label: '支払期限', terms: [] }, { label: '公開規定との差', terms: ['公開規定'], compareSources: true },
+      ] };
+      if (input.checkItems[0].item === 1) {
+        localCalls++;
+        if (scenario === 'temporary failure') await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(input.pages, []);
+        return { kind: 'findings', findings: [{ item: 1, text: local, evidence: [source] }] };
+      }
+      sequence.push('check');
+      if (scenario === 'temporary failure' && input.pages!.length === 1)
+        throw new ModelRequestError('openai', 500);
+      const index = input.pages!.findIndex(page => page.text === rule);
+      return { kind: 'findings', findings: index < 0 ? [] : [{ item: 2, text: difference,
+        evidence: [source, { source: 'W' + (index + 1), quote: rule }] }] };
+    }, 'fixed', async () => {
+      sequence.push('priority');
+      return { url, title: '規定', text: enough ? rule : '対象は法人です。', retrievedAt: new Date().toISOString() };
+    }, async () => {
+      sequence.push('search');
+      return [{ url: external, foundUrl: external, title: '期限', text: rule,
+        evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }];
+    });
+    assert.equal(localCalls, 1);
+    assert.deepEqual(sequence, enough ? ['priority', 'check'] : ['priority', 'check', 'search', 'check']);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, local + '\n' + difference);
+    assert.equal(turn.sources.find((source: { kind: string }) => source.kind === 'web').url, enough ? url : external);
+  }
+});
+
+test('E09: 追加のWeb照合が時間切れでも先に確認した資料の回答と出典を保存する', async () => {
+  const s = await setup();
+  const answer = '支払期限は翌月20日です。';
+  const generate: Generate = async (_, input) => {
+    if (input.checkItems) throw new DOMException('answer_timeout', 'TimeoutError');
+    return { kind: 'research', sites: [], terms: ['点滅'],
+      items: [{ label: '支払期限', terms: [] }, { label: '点滅の対処', terms: ['点滅'] }],
+      findings: [{ item: 1, text: answer, evidence: [{ source: 'S1', quote: '翌月20日' }] }] };
+  };
+  let searches = 0;
+  await answerJob(await s.post('支払期限と点滅の対処を教えてください。'), s.rpc, generate, 'fixed', undefined,
+    async () => {
+      searches++;
+      return [{ url: 'https://help.example.test/', title: '対処', text: '点滅したらご連絡ください。',
+        foundUrl: 'https://help.example.test/', receivedAt: new Date().toISOString(), evidenceKind: 'search_quote' }];
+    });
+  const [turn] = await s.adminTurns();
+  assert.equal(searches, 1);
+  assert.equal(turn.status, 'answered');
+  assert.ok(turn.answer.startsWith(answer));
+  assert.equal(turn.sources.length, 1);
+  assert.match(turn.answer, /点滅の対処.*確認できません/);
 });
 
 test('一般Web検索が時間切れを返したら次の回答生成と再検索を止める', async t => {
@@ -3407,7 +3854,7 @@ test('集荷受付.txtはキューの送信漏れ・原本取得の一時障害�
 test('DOCXの原本を保存し、レビュー後に公開した版だけが見出し付きで回答に使われる', async () => {
   const s = await setup(),
     filename = '配送先変更手順.docx';
-  const raw = await readFile(new URL('./fixtures/' + filename, import.meta.url));
+  const raw = await readFixture(filename);
   const path = '/admin/bots/' + s.botId + '/imports';
   const data = {
     requestId: randomUUID(),
@@ -3535,7 +3982,7 @@ async function uploadFixture(
   wasPublished = !!documentId,
 ) {
   const path = '/admin/bots/' + s.botId + '/imports';
-  const bytes = input ?? await readFile(new URL('./fixtures/' + filename, import.meta.url));
+  const bytes = input ?? await readFixture(filename);
   const requestId = randomUUID();
   const reservation = await s.call(path, actor, {
     requestId,
@@ -3633,7 +4080,7 @@ test('管理画面のファイル詳細は本文を返さず、公開後の回�
   const s = await setup();
   const docs = '/admin/bots/' + s.botId + '/documents/';
   const readers: Readers = {
-    image: async () => [{ location: '画面右下', text: '変更を保存' }],
+    image: async () => [{ location: '画面右下 › 変更を保存', locationEn: 'Bottom right › 変更を保存', text: '変更を保存' }],
     pdf: async () => new Map([[2, '北海道・法人の離島加算は300円です。']]),
   };
   const files = ['配送先変更手順.docx', '送料表_v1.pdf', '通知設定.png', '集荷受付.txt', '支払方法.md', '窓口別配送料.xlsx'];
@@ -3665,9 +4112,13 @@ test('管理画面のファイル詳細は本文を返さず、公開後の回�
     }
     const parts = input.sources.filter(src => src.title === '送料表_v1.pdf');
     const note = parts.find(src => src.text.includes('離島加算は300円'))!;
-    return {kind:'answer', text:note.text, cited:[note.id]};
+    const image = input.sources.find(src => src.title === '通知設定.png')!;
+    return {kind:'answer', text:note.text + '\n' + image.text, cited:[note.id,image.id]};
   }, 'fixture');
   assert.match((await s.turns()).at(-1).answer, /300円/);
+  const image = (await s.adminTurns()).at(-1).sources.find((source: { title: string }) => source.title === '通知設定.png');
+  assert.equal(sourceLocation('ja', image), '画面右下 › 変更を保存');
+  assert.equal(sourceLocation('en', image), 'Bottom right › 変更を保存');
 });
 
 test('公開後のファイル名とダウンロード内容は、新版の準備中も表示中の版に一致する', async () => {
@@ -3799,7 +4250,7 @@ test('移行前に公開停止したファイルも同じ原本・版で再公�
 test('初回の取り込みを待機中・OCR処理中に取り下げると空の資料と原本を回収し、遅延結果も公開できない', async () => {
   const s = await setup();
   const base = '/admin/bots/' + s.botId + '/imports';
-  const filename = '送料表_v1.pdf', bytes = await readFile(new URL('./fixtures/' + filename, import.meta.url));
+  const filename = '送料表_v1.pdf', bytes = await readFixture(filename);
   const fingerprint = createHash('sha256').update(bytes).digest('hex');
   const keys: string[] = [];
   for (const status of ['uploading', 'queued', 'processing']) {
@@ -5038,8 +5489,8 @@ test('公開したExcelの原本だけを分析環境に渡し、参照セルを
   const elsewhere = await setup(), foreign = await uploadFixture(elsewhere, complex, '他社のブック');
   await foreign.publish();
   const originals = new Map<string, Buffer>([
-    [first.id, await readFile(new URL('./fixtures/' + complex, import.meta.url))],
-    [simple.id, await readFile(new URL('./fixtures/' + regular, import.meta.url))],
+    [first.id, await readFixture(complex)],
+    [simple.id, await readFixture(regular)],
   ]);
   let uploads: string[] = [], attached: string[] = [];
   let expectedBooks = [simple.id], evidence = simple.id, sheet = '保管料', range = 'A3:D3';
@@ -5061,6 +5512,8 @@ test('公開したExcelの原本だけを分析環境に渡し、参照セルを
     assert.deepEqual([...attached].sort(), expectedBooks.map(id => 'file-' + id).sort());
     const stable = body.input[1].content[0].text as string;
     assert.ok(stable.includes('翌月20日'));  // non-Excel material is still present
+    assert.equal(stable.includes('窓口案内'), expectedBooks.includes(first.id));
+    assert.equal(stable.includes('地域加算'), expectedBooks.includes(first.id));
     assert.ok(!stable.includes('640円') && !stable.includes('他社のブック'));
     const cited = stable.match(new RegExp('\\[(S\\d+)\\] Excel原本 ' + evidence))![1];
     if (stopDuringGeneration) await stopDuringGeneration();
@@ -5100,7 +5553,7 @@ test('公開したExcelの原本だけを分析環境に渡し、参照セルを
     assert.deepEqual(record, { importId: edition.id, filename });
     const { url } = await (await s.call('/admin/bots/' + s.botId + '/imports/' + record.importId + '/original', actor, {})).json();
     const download = await s.storage.handle(new Request(url));
-    assert.deepEqual(Buffer.from(await download.arrayBuffer()), await readFile(new URL('./fixtures/' + filename, import.meta.url)));
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), await readFixture(filename));
   }
   stopDuringGeneration = async () => {
     const stop = '/admin/bots/' + s.botId + '/documents/' + documentId + '/stop';
@@ -5128,6 +5581,8 @@ test('Wordの本文と該当セクションのフッターだけにある例外�
   }, 'fixed');
   const turn = (await s.adminTurns()).at(-1);
   assert.equal(turn.answer, '通常の集荷は18時まで。土曜は14時まで。');
+  assert.deepEqual(turn.sources.map((source: { location: string }) => sourceLocation('en', source)).sort(),
+    ['Section 2 › 西倉庫', 'Section 2 › 西倉庫 › Footer']);
   assert.deepEqual(turn.sources.map(citationLabel).sort((a: {location: string}, b: {location: string}) => a.location.length - b.location.length),
     [location, location + ' › フッター'].map(location => ({ title, version: 1, location })));
 });
@@ -5190,3 +5645,3546 @@ test('同梱の検証用Wordで結合セル・入れ子表・図・脚注・文�
   assert.equal((await file.publish()).status, 200);
 });
 
+
+test('E08: 英語の氏名・住所の後の製品と機能だけを一般検索に渡す', async () => {
+  for (const question of [
+    "My name's Jane Doe. My address is 42 Sample Street, Exampleville, TX. How do I enable versioning in Amazon S3?",
+    'Name:\nJane Doe\nShipping address:\n42 Sample Street\nExampleville, TX\nHow do I enable versioning in Amazon S3?',
+    'My shipping address is 42 Sample Street\nExampleville, TX. How do I enable versioning in Amazon S3?',
+    'My name is Jane Doe, and I need help with Amazon S3 versioning.',
+    'The feature name is Amazon S3 versioning. How can I enable it?',
+    "I'm Jane A. Doe. How do I use Amazon S3 versioning?",
+    "I'm Dr. Jane Doe. How do I use Amazon S3 versioning?",
+    "I'm jane doe. How do I use Amazon S3 versioning?",
+    'Hi, Jane Doe here. How do I enable Amazon S3 versioning?',
+    'This is Jane Doe. How do I use Amazon S3 versioning?',
+    'My name is Jane Doe. Does Amazon S3 support versioning?',
+    'Name: Jane Doe\nCan Amazon S3 versioning be disabled?',
+    'My name is Jane Doe. Amazon S3 versioning is not working.',
+    'My name is Jane Doe. I get an error when I enable Amazon S3 versioning.',
+    'My name is Jane Doe and I need help with Amazon S3 versioning.',
+    'My name is Jane Doe. I am unable to turn on Amazon S3 versioning.',
+    'This is Amazon S3 versioning. How do I configure it?',
+    'My address is 42 Sample Street. My question is about Amazon S3 versioning.',
+    'My name is Jane Doe. Amazon S3のversioningはどう使うの？',
+  ]) {
+    // Use a fresh conversation so no earlier question can qualify these terms.
+    const sent: { terms: string[]; targets?: string[][] }[] = [];
+    const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+      sent.push({ terms, targets });
+      return [];
+    });
+    await answerJob(await s.post(question), s.rpc, async (_, input) => resolveAnswer({
+      kind: 'research', terms: ['Amazon S3', 'Jane Doe', 'Jane', 'Sample Street'],
+      items: [{ label: 'Versioning', terms: ['versioning', 'Doe', 'Exampleville', 'TX'] }],
+    }, input), 'fixed', undefined, s.web.search);
+    assert.ok(sent.length, question);
+    for (const call of sent) assert.deepEqual(call, { terms: ['Amazon S3'], targets: [['versioning']] }, question);
+  }
+});
+
+test('E08: 過去の発言から氏名の続きを除外してから一般検索に渡す', async () => {
+  const sent: { terms: string[]; targets?: string[][] }[] = [];
+  const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+    sent.push({ terms, targets });
+    return [];
+  });
+  for (const text of ['My name is', 'Jane Doe']) {
+    await answerJob(await s.post(text), s.rpc, async () => ({ kind: 'insufficient' }), 'fixed');
+  }
+  await answerJob(await s.post('How do I enable Amazon S3 versioning?'), s.rpc, async (_, input) => resolveAnswer({
+    kind: 'research', terms: ['Amazon S3', 'Jane Doe'], items: [{ label: 'Versioning', terms: ['Doe', 'versioning'] }],
+  }, input), 'fixed', undefined, s.web.search);
+  assert.ok(sent.length);
+  for (const call of sent) assert.deepEqual(call, { terms: ['Amazon S3'], targets: [['versioning']] });
+});
+
+test('E08: 氏名欄が直近の履歴から外れても、値だけを検索語に使わない', async () => {
+  for (const [label, followups, failedLabel] of [
+    ['My name is', 7, false], ['氏名：', 0, false], ['氏名：', 7, true],
+  ] as const) {
+    const sent: { terms: string[]; targets?: string[][] }[] = [];
+    const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+      sent.push({ terms, targets });
+      return [];
+    });
+    const context = [label, 'Jane Doe', ...Array.from({ length: followups }, (_, i) => 'Thank you for step ' + (i + 1) + '.')];
+    for (const [i, text] of context.entries()) {
+      await answerJob(await s.post(text), s.rpc, async () => i === 0 && failedLabel ? {} : { kind: 'insufficient' }, 'fixed');
+    }
+    // Confirm both the plan filter and the search adapter's independent check.
+    const search: SearchPages = async (job, token, terms, start, deadline, goal, targets, ownership, readCitedBodies) => {
+      assert.deepEqual(terms, ['Amazon S3']);
+      assert.deepEqual(targets, [['versioning']]);
+      assert.equal(await s.rpc('cs_web_search_history', { job, token: randomUUID() }), null);
+      return s.web.search(job, token, ['Amazon S3', 'Jane Doe'], start, deadline, goal, [['Doe', 'versioning']], ownership, readCitedBodies);
+    };
+    await answerJob(await s.post('How do I enable Amazon S3 versioning?'), s.rpc, async (_, input) => {
+      assert.ok(input.history.length <= 8);
+      return resolveAnswer({
+        kind: 'research', terms: ['Amazon S3', 'Jane Doe'],
+        items: [{ label: 'Versioning', terms: ['Doe', 'versioning'] }],
+      }, input);
+    }, 'fixed', undefined, search);
+    assert.ok(sent.length);
+    for (const call of sent) assert.deepEqual(call, { terms: ['Amazon S3'], targets: [['versioning']] }, label);
+  }
+});
+
+test('E08: 複数の発言に分けた注文番号と住所を一般検索の両方の語から除く', async () => {
+  const sent: { terms: string[]; targets?: string[][] }[] = [];
+  const search: SearchWeb = async (terms, _start, _deadline, _goal, targets) => {
+    sent.push({ terms, targets });
+    return [];
+  };
+  const s = await setup(false, local, undefined, search);
+  for (const question of ['注文番号：', 'ExampleAB', 'Shipping address: 42 Sample Street', 'Exampleville, EX.']) {
+    await answerJob(await s.post(question), s.rpc, model, 'fixed');
+  }
+  await answerJob(await s.post('How do I enable Amazon S3 versioning?'), s.rpc, async () => ({
+    kind: 'research', terms: ['Amazon S3', 'ExampleAB'],
+    items: [{ label: 'Versioning', terms: ['versioning', 'ExampleAB', 'Exampleville'] }],
+  }), 'fixed', undefined, s.web.search);
+  assert.ok(sent.length > 0);
+  for (const call of sent) assert.deepEqual(call, { terms: ['Amazon S3'], targets: [['versioning']] });
+});
+
+test('E08: 住所の続きと表記を変えた番号を除外し、明示した製品名で検索する', async () => {
+  const sent: { terms: string[]; targets?: string[][] }[] = [];
+  const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+    sent.push({ terms, targets });
+    return [];
+  });
+  await answerJob(await s.post('Order number:'), s.rpc, model, 'fixed');
+  await answerJob(await s.post('Example-AB'), s.rpc, model, 'fixed');
+  await answerJob(await s.post('Shipping address: 42 Sample Street'), s.rpc,
+    async () => ({ kind: 'clarify', text: 'Which product are you using?' }), 'fixed');
+  await answerJob(await s.post('Exampleville'), s.rpc, async () => ({
+    kind: 'research', terms: ['Exampleville'],
+    items: [{ label: 'Product', terms: ['Exampleville'] }],
+  }), 'fixed', undefined, s.web.search);
+  assert.deepEqual(sent, []);
+  await answerJob(await s.post('Product name: Amazon S3'), s.rpc, model, 'fixed');
+  const search: SearchPages = (job, token, terms, start, deadline, goal, targets, ownership, readBodies) => {
+    assert.deepEqual(terms, ['Amazon S3']);
+    assert.deepEqual(targets, [['versioning']]);
+    // The last search boundary must also omit a previously labelled value.
+    return s.web.search(job, token, [...terms, 'ExampleAB', 'Exampleville'], start, deadline, goal,
+      [['versioning', 'ExampleAB', 'Exampleville']], ownership, readBodies);
+  };
+  await answerJob(await s.post('For ExampleAB, how do I enable versioning?'), s.rpc, async () => ({
+    kind: 'research', terms: ['Amazon S3', 'ExampleAB'],
+    items: [{ label: 'Versioning', terms: ['versioning', 'ExampleAB'] }],
+  }), 'fixed', undefined, search);
+  assert.ok(sent.length > 0);
+  for (const call of sent) assert.deepEqual(call, { terms: ['Amazon S3'], targets: [['versioning']] });
+});
+
+test('E08: ピリオドのある番号と助詞付きで伝えた番号は断片・再掲とも一般検索に渡さない', async () => {
+  const sent: { terms: string[]; targets?: string[][] }[] = [];
+  const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+    sent.push({ terms, targets });
+    return [];
+  });
+  for (const question of ['Order number BX.7QZ.', '注文番号：CD-8RTで配送状況を確認したいです。']) {
+    await answerJob(await s.post(question), s.rpc, model, 'fixed');
+  }
+  const terms = ['Dropbox', '7QZ', 'BX7QZ', 'CD8RT', '8RT'];
+  const focus = ['sync', ...terms.slice(1)];
+  const search: SearchPages = (job, token, filtered, start, deadline, goal, targets, ownership, readBodies) => {
+    // Check the worker's selection independently of the adapter's check.
+    assert.deepEqual(filtered, ['Dropbox']);
+    assert.deepEqual(targets, [['sync']]);
+    return s.web.search(job, token, terms, start, deadline, goal, [focus], ownership, readBodies);
+  };
+  await answerJob(await s.post('For BX7QZ and CD8RT (7QZ and 8RT), can Dropbox resume sync?'), s.rpc, async () => ({
+    kind: 'research', terms, items: [{ label: 'Sync', terms: focus }],
+  }), 'fixed', undefined, search);
+  assert.ok(sent.length > 0);
+  for (const call of sent) assert.deepEqual(call, { terms: ['Dropbox'], targets: [['sync']] });
+});
+
+test('E08: メール欄に値が入力された後は欄名のない製品名を検索できる', async () => {
+  for (const questions of [
+    ['Email: alex.fixture@example.test', 'Adobe Acrobat'],
+    ['メールアドレス：', 'あおい@example.test', 'Adobe Acrobat'],
+  ]) {
+    const sent: string[][] = [];
+    const s = await setup(false, local, undefined, async terms => { sent.push(terms); return []; });
+    for (const question of questions.slice(0, -1)) {
+      await answerJob(await s.post(question), s.rpc, async () => ({ kind: 'clarify', text: 'Which product are you using?' }), 'fixed');
+    }
+    const terms = ['Adobe Acrobat', 'alex', 'あおい', 'example.test'];
+    await answerJob(await s.post(questions.at(-1)!), s.rpc, async () => ({
+      kind: 'research', terms, items: [{ label: 'Product', terms }],
+    }), 'fixed', undefined, s.web.search);
+    assert.ok(sent.length > 0);
+    for (const words of sent) assert.deepEqual(words, ['Adobe Acrobat']);
+  }
+});
+
+test('E08: 一つの欄の複数番号と日本語の語句に連結した番号を一般検索から除く', async () => {
+  for (const first of [
+    'Order numbers: BX-7QZ and CD-8RT.',
+    'My order IDs are BX-7QZ and CD-8RT.',
+    '注文番号はBX-7QZとCD-8RTです。',
+    'Order IDs BX-7QZ\n- CD-8RT',
+    'Order number: BX-7QZ, correction: CD-8RT.',
+    'My order numbers are BX-7QZ (old) and CD-8RT (new).',
+    '注文番号：BX-7QZ（旧）、訂正：CD-8RT（新）',
+    'Order number: BX-7QZ, correction: CD 8RT.',
+    'Order numbers: BX-\n7QZ and CD-8RT.',
+    'Order numbers: BX－\r\n  7QZ and CD-8RT.',
+    'Order IDs BX-\n7QZ and CD-8RT.',
+  ]) {
+    const sent: { terms: string[]; targets?: string[][] }[] = [];
+    const s = await setup(false, local, undefined, async (terms, _start, _deadline, _goal, targets) => {
+      sent.push({ terms, targets });
+      return [];
+    });
+    await answerJob(await s.post(first), s.rpc, model, 'fixed');
+    const question = 'BX7QZとCD8RTの同期設定について。Dropboxで7QZの機能を調べてください。';
+    const terms = ['BX7QZ', 'CD8RT', 'CD8RTの同期設定', '7QZの機能', 'Dropbox'];
+    const search: SearchPages = (job, token, filtered, start, deadline, goal, targets, ownership, readBodies) => {
+      assert.deepEqual(filtered, ['Dropbox'], first);
+      assert.deepEqual(targets, [['同期設定']], first);
+      return s.web.search(job, token, terms, start, deadline, goal, [['同期設定', ...terms.slice(0, 4)]], ownership, readBodies);
+    };
+    await answerJob(await s.post(question), s.rpc, async () => ({
+      kind: 'research', terms, items: [{ label: '同期設定', terms: ['同期設定', ...terms.slice(0, 4)] }],
+    }), 'fixed', undefined, search);
+    assert.ok(sent.length, first);
+    for (const call of sent) assert.deepEqual(call, { terms: ['Dropbox'], targets: [['同期設定']] }, first);
+  }
+});
+
+test('E06: 英字の長い製品名を含む日本語の質問と、日本語の引用がある英語の質問を区別する', async () => {
+  const s = await setup();
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, displayLanguage: 'en', answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['Microsoft Teamsの料金は？', 'ja'], ['ChatGPT Plusとは？', 'ja'], ['Amazon S3の料金は？', 'ja'],
+    ['Microsoft Teamsの設定方法', 'ja'], ['What does 「会話が終了しました」 mean?', 'en'],
+    ['Microsoft Teamsって何？', 'ja'], ['Microsoft Teamsを使えない（Windows 11）', 'ja'],
+    ['Microsoft Teamsの設定方法 (Windows 11)', 'ja'], ['Pleaseの意味は？', 'ja'],
+    ['I cannot find 設定の変更方法', 'en'], ['I need help with パスワードの再設定', 'en'],
+    ['I need help with お支払い', 'en'],
+    ['Microsoft Teams 設定方法', 'ja'], ['Microsoft Teamsにログインできない。Error AADSTS50020', 'ja'],
+    ['I lost my パスワード', 'en'], ['My screen shows 住所を入力してください', 'en'],
+    ['Error: パスワードが違います. What should I do?', 'en'], ['The button says 会話が終了しました', 'en'],
+    ['How do I use Microsoft Teams?', 'en'], ['123', 'en'],
+  ]) {
+    const job = await s.post(question);
+    const result = await local.db.query('select answer_language from cs_private.turns where id=$1', [job]);
+    assert.deepEqual(result.rows, [{ answer_language: expected }], question);
+    await answerJob(job, s.rpc, async () => ({ kind: 'insufficient' }), 'fixed');
+  }
+});
+
+test('E06: 引用された画面の文言と質問を区別し、検索語形式や省略された英語の質問を判定する', async () => {
+  const s = await setup();
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, displayLanguage: 'en', answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['Microsoft Teams ログイン', 'ja'], ['Microsoft Teams パスワード', 'ja'],
+    ['Please sign in again と出るのですが、どうすればいいですか？', 'ja'],
+    ['Microsoft Teamsに入れない。Please sign in again と表示されます。', 'ja'],
+    ['Unable to find パスワードの再設定', 'en'],
+    ['「パスワードが違います」 What does this mean?', 'en'],
+    ['“サインインできません。” What should I do?', 'en'],
+    ['I am using Microsoft Teams. ログイン方法を教えてください。', 'ja'],
+    ['「Access denied」と表示されます。How do I fix this?', 'en'],
+    ['What does this error message mean?\nパスワードが違います。', 'en'],
+    ['What does this error message mean?\nパスワードを入力してください。', 'en'],
+    ['Explain this dialog.\nパスワードが違います。', 'en'],
+    ['Explain パスワードの再設定', 'en'],
+    ['次の画面の文言を説明してください。\nWhat is your email address?', 'ja'],
+    ['Could you explain this error message\nパスワードが違います。', 'en'],
+    ['I need help with this error.\nログインに失敗しました。', 'en'],
+    ['次のエラーの解決方法を教えてください。\nPlease sign in again.', 'ja'],
+    ['Please explain the message below.\nパスワードの有効期限が切れました。', 'en'],
+    ['Microsoft Teamsの設定方法は？\nPlease sign in again.', 'ja'],
+  ]) {
+    const job = await s.post(question);
+    await answerJob(job, s.rpc, async (_, input) => {
+      assert.equal(input.answerLanguage, expected, question);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.equal((await s.turns()).at(-1).status, 'answered', question);
+  }
+});
+
+test('E06: 結びの挨拶と日本語での回答依頼を区別する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['How can I change my billing address?\nよろしくお願いします。', 'en'],
+    ['How can I change my billing address? どうぞよろしくお願いいたします。', 'en'],
+    ['How can I change my billing address?\n日本語での説明をお願いします。', 'ja'],
+    ['How can I change my billing address?\n日本語でお願いいたします。', 'ja'],
+    ['How can I change my billing address?\n日本語での説明をお願い致します。', 'ja'],
+    ['How can I fix this?\nThe screen says: 本人確認をお願いいたします。', 'en'],
+    ['How can I fix this?\nMessage: 本人確認をお願いいたします。', 'en'],
+    ['Can you explain this? Screen: 管理者へのご連絡をお願い致します。', 'en'],
+    ['How can I fix this?\nMessage: 本人確認をお願いいたします。\n日本語でお願いいたします。', 'ja'],
+    ['次のボタンの意味をお願いいたします。\nWhat is your email address?', 'ja'],
+    ['請求先住所の変更方法を教えてください。\nPlease answer in English.', 'en'],
+    ['Password reset\nよろしくお願いします。', 'en'],
+    ['Change billing address。何卒、宜しくお願いいたします。', 'en'],
+    ['請求先住所の変更方法を教えてください。\nよろしくお願いします。', 'ja'],
+    ['よろしくお願いします。', 'ja'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      assert.equal(input.answerLanguage, expected, question);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.equal((await s.turns()).at(-1).status, 'answered', question);
+  }
+});
+
+test('E06: 改行・複数文・コードを含む表示文言と、その後の依頼を区別する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [message, expected] of [
+    ['The screen says:\n本人確認をお願いいたします。', 'en'],
+    ['The screen says: 本人確認が必要です。確認書類のアップロードをお願いいたします。', 'en'],
+    ['Error: E403 本人確認をお願いいたします。', 'en'],
+    ['The screen says: IDの再入力をお願いいたします。', 'en'],
+    ['The button says: 本人確認をお願いいたします。', 'en'],
+    ['The screen says:\n本人確認をお願いいたします。\n日本語で回答をお願いします。', 'ja'],
+    ['The screen says: 本人確認が必要です。日本語で回答をお願いします。', 'ja'],
+    ['The screen says: 「認証に失敗しました」\n解決するにはどうすればいいですか？', 'ja'],
+    ['The dialog reads: "Access denied"\n解決方法を教えてください。', 'ja'],
+    ['The dialog says: 本人確認が必要です。回答は日本語でお願いします。', 'ja'],
+    ['The dialog says: 本人確認が必要です。できれば日本語で説明をお願いします。', 'ja'],
+    ['The screen says:\nアカウントがロックされています。\n管理者に連絡をお願いします。', 'en'],
+    ['The dialog says: 新しいバージョンがあります。今すぐ更新しますか？', 'en'],
+    ['The dialog says:\n新しいバージョンがあります。\n今すぐ更新しますか？', 'en'],
+    ['The screen says: 本人確認が必要です。\n\nパスワードを変える必要があるか、確認をお願いします。', 'ja'],
+    ['Message: 認証が必要です。\r\n  \r\nスマートフォンで認証できるか、確認をお願いします。', 'ja'],
+    ['Error: E403 本人確認が必要です。どうすればいいですか？', 'ja'],
+    ['The screen says: 本人確認が必要です。\n解決方法を教えてください。', 'ja'],
+  ]) {
+    await answerJob(await s.post('How can I fix this?\n' + message), s.rpc, async (_, input) =>
+      ({ kind: 'insufficient', text: input.answerLanguage }), 'fixed');
+    const turn = (await s.turns()).at(-1);
+    assert.equal(turn.answerLanguage, expected, message);
+    assert.equal(turn.answer, expected, message);
+  }
+});
+
+test('E06: 表示ラベルの後の空行、項目名の引用、ダイアログの確認文を扱う', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['How can I sign in?\nMessage:\n\n今すぐログインしますか？', 'en'],
+    ['ログインの手順を教えてください。\nMessage:\n\nDo you want to sign in again?', 'ja'],
+    ['What should I do?\nMessage:「新規登録」を押して続行します。今すぐ更新しますか？', 'en'],
+    ['ログイン方法を教えてください。\nMessage: Changing the "Display name" updates the profile. Do you want to continue?', 'ja'],
+    ['What should I do?\nMessage: 登録情報がありません。\nお手続きを続けてもよろしいでしょうか？', 'en'],
+    ['ログインの手順を教えてください。\nError: Your session has expired. What happened?', 'ja'],
+    ['What should I do?\nThe login screen shows: アカウントの有効期限が切れています。今すぐ更新しますか？', 'en'],
+    ['ログインの方法を教えてください。\n画面表示：\nDo you want to reset your password?', 'ja'],
+    ['本人確認の手順を教えてください。\nThe dialog says: Check the recovery details. Is this information correct?', 'ja'],
+    ['How do I close this safely?\nThe dialog says: 保存されていない変更があります。保存せずに閉じてもよろしいでしょうか？', 'en'],
+    ['What should I do?\nThe login screen shows: 「認証に失敗しました」\n別の端末で試してもよろしいでしょうか？', 'ja'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) =>
+      ({ kind: 'insufficient', text: input.answerLanguage }), 'fixed');
+    const turn = (await s.turns()).at(-1);
+    assert.equal(turn.answerLanguage, expected, question);
+    assert.equal(turn.answer, expected, question);
+  }
+});
+
+test('E06: 日本語の依頼の後に貼った英語の画面と、利用者自身の追加質問を区別する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['解決方法を教えてください。\nMessage:\nWhat is your email address?', 'ja'],
+    ['どうすればログインできますか？\nError: Access denied. Can you use a different account?', 'ja'],
+    ['どうすればログインできますか？\nError: Access denied.\n\nPlease reply in English.', 'en'],
+    ['どうすればログインできますか？\nError: Access denied. How do I fix this?', 'en'],
+    ['本人確認の方法を教えてください。\nThe screen says: 本人確認が必要です。\nHow long does verification take?', 'en'],
+    ['本人確認の方法を教えてください。 Error: 本人確認が必要です。 Please provide instructions for verifying an account.', 'en'],
+    ['How can I fix this?\nError: ログインできません。\nパスワードの再設定が必要ですか？', 'ja'],
+    ['How can I fix this?\nError: ログインできません。\nこの場合、職場の管理者に再設定を依頼する必要がありますか？', 'ja'],
+    ['ログインするにはどうすればいいですか？\nMessage: Session expired.\nWould you like to sign in again?', 'ja'],
+    ['ログインできません。\nMessage:\nDo you want to reset your password?', 'ja'],
+    ['ログインできません。\nMessage: Session expired.\nDo you need help?', 'ja'],
+    ['操作方法を教えてください。\nMessage: Session expired. Would you like us to send you another code?', 'ja'],
+    ['使い方を教えてください。\nMessage: Authentication failed. Unable to sign in.', 'ja'],
+    ['ログインするにはどうすればいいですか？\nMessage: Session expired.\nCan you send me a link?', 'en'],
+    ['I cannot get past the security screen. What should I do?\nThe dialog says:\nご利用の端末を確認しています。\n本人確認が必要です。\n今すぐ続行しますか？', 'en'],
+    ['My account is locked.\nMessage:\nログインできません。', 'en'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) =>
+      ({ kind: 'insufficient', text: input.answerLanguage }), 'fixed');
+    const turn = (await s.turns()).at(-1);
+    assert.equal(turn.answerLanguage, expected, question);
+    assert.equal(turn.answer, expected, question);
+  }
+});
+
+test('E06: 空行やダッシュを挟んだ画面文言と英語の操作依頼を区別する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['次の画面の文言を説明してください。\n\nWhat is your email address?', 'ja'],
+    ['次のボタンはどういう意味ですか？\nWhat is your email address?', 'ja'],
+    ['What does this dialog mean?\r\n\r\nパスワードを再設定しますか？', 'en'],
+    ['Show instructions for パスワードの再設定', 'en'],
+    ['新規登録してください – what does this mean?', 'en'],
+    ['以下のエラーを説明してください：\n\nWhat is your email address?', 'ja'],
+    ['How can I fix the following?\n\nログインできません。どうすればいいですか？', 'en'],
+    ['Microsoft Teamsの通知を止めたいです。\nDo not disturb.', 'ja'],
+    ["What does 'パスワードが無効ですと表示されます' mean?", 'en'],
+    ['What does ‘パスワードが無効ですと表示されます’ mean?', 'en'],
+    ["I can't open 設定の変更方法. What does 'パスワードが無効ですと表示されます' mean?", 'en'],
+    ["この 'What is your email address?' はどういう意味ですか？", 'ja'],
+    ['Hi, what does パスワード再設定 mean?', 'en'],
+    ['Thanks, how do I fix パスワードが無効です?', 'en'],
+    ['Please provide instructions for this warning.\n今すぐ更新しますか？', 'en'],
+    ['Microsoft Teams （ログインできません）', 'ja'],
+    ['Microsoft Teams（ログインできない）（Windows 11）', 'ja'],
+    ['How do I change a setting? (Windows 11)', 'en'],
+  ]) {
+    const job = await s.post(question);
+    await answerJob(job, s.rpc, async (_, input) => {
+      assert.equal(input.answerLanguage, expected, question);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.equal((await s.turns()).at(-1).answerLanguage, expected, question);
+  }
+});
+
+test('E06: 括弧外の依頼を優先し、括弧内にしかない障害報告も判定する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [question, expected] of [
+    ['How can I fix this? (パスワードを再設定しますか？)', 'en'],
+    ['How do I get past this screen? （今すぐ更新しますか？）（Windows 11）', 'en'],
+    ['How do I get past this screen? （今すぐ更新しますか？（必須））', 'en'],
+    ['How do I get past this screen? （今すぐ更新しますか？（必須））.', 'en'],
+    ['How can I sign in? (今すぐ更新しますか？（必須）) (Windows 11)', 'en'],
+    ['How do I reset my password? （パスワードをリセットしますか？）\nError code: AADSTS50020', 'en'],
+    ['How can I sign in? （ログインしますか？（必須））\nエラーコード：AADSTS50020', 'en'],
+    ['Please help. （パスワードをリセットしますか？）', 'en'],
+    ['設定を開くにはどうすればいいですか？（Do you want to update now?）', 'ja'],
+    ['Microsoft Teams（通知が届きません）', 'ja'],
+    ['Microsoft Teams（通知が届きません（Windows 11））', 'ja'],
+    ['Microsoft Teams（ログインに失敗しました）', 'ja'],
+    ['Microsoft Teams（画面が真っ白です）（Windows 11）', 'ja'],
+    ['Chrome（エラーが出た）', 'ja'],
+    ['Microsoft Teams（エラーが出る）', 'ja'],
+    ['Slack（昨日から音が出ません）.', 'ja'],
+    ['Open the preference menu (管理者向け)', 'en'],
+    ['（ログインできません。どうすればいいですか？）', 'ja'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      assert.equal(input.answerLanguage, expected, question);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    const turn = (await s.turns()).at(-1);
+    assert.equal(turn.answerLanguage, expected, question);
+    assert.equal(turn.question, question);
+  }
+});
+
+test('E06: 診断情報の角括弧で言語が変わらず、受付済みの言語は維持する', async t => {
+  const previous = await localDatabase('202612100029_legacy_markdown_body_chunks.sql');
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  const report = 'Microsoft Dynamics Enterprise Professional (画面が開かない)';
+  const annotated = report + ' [Error code: E403]';
+  const before = await s.post(annotated);
+  await previous.db.exec(await readFile(new URL('../supabase/migrations/202612100030_strip_diagnostic_annotations.sql', import.meta.url), 'utf8'));
+  const verify = async (job: string, question: string, language: string) => {
+    await answerJob(job, s.rpc, async (_, input) => {
+      assert.equal(input.answerLanguage, language, question);
+      assert.equal(input.question, question);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    const turn = (await s.turns()).at(-1);
+    assert.equal(turn.answerLanguage, language, question);
+    assert.equal(turn.question, question);
+  };
+  await verify(before, annotated, 'en');
+  for (const [question, language] of [
+    [annotated, 'ja'],
+    [report + ' ［エラーコード：E403］ [Screenshot]', 'ja'],
+    [report + ' Error code: E403 [Screenshot attached]', 'ja'],
+    ['How can I open Settings? (画面が開かない) [Error code: E403]', 'en'],
+  ]) {
+    await verify(await s.post(question), question, language);
+  }
+  const described = report + ' [Error code: E403 (Forbidden)]';
+  const earlier = await s.post(described);
+  await previous.db.exec(await readFile(new URL('../supabase/migrations/202612100032_diagnostic_annotation_details.sql', import.meta.url), 'utf8'));
+  await verify(earlier, described, 'en');
+  for (const question of [described, report + ' [Error code: E403 - Forbidden]',
+    report + ' [Screenshot] Error code: E403 [Screenshot]']) {
+    await verify(await s.post(question), question, 'ja');
+  }
+});
+
+test('E06: 表示言語を変えても回答に失敗した質問の受付時言語を返す', async () => {
+  const s = await setup();
+  const settings = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(settings, actor,
+    { expectedVersion: 1, displayLanguage: 'ja', answerLanguage: 'en' })).status, 200);
+  const job = await s.post('Can I track a parcel?');
+  assert.equal((await s.call(settings, actor,
+    { expectedVersion: 2, answerLanguage: 'ja' })).status, 200);
+  const claim = await s.rpc<Claim>('cs_claim_answer', { job });
+  assert.equal(claim.answerLanguage, 'en');
+  await s.rpc('cs_fail_answer', { job, token: claim.token, reason: 'invalid_model_result' });
+  for (const turns of [await s.turns(), await s.adminTurns()]) {
+    assert.equal(turns[0].status, 'failed');
+    assert.equal(turns[0].answer, null);
+    assert.equal(turns[0].answerLanguage, 'en');
+  }
+});
+
+test('E06: 言語判定の更新前に受け付けた質問では保存済みの回答言語を使う', async t => {
+  const previous = await localDatabase('202612100005_source_locations.sql');
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  const question = 'Microsoft Teams ログイン';
+  const old = await s.post(question);
+  const migration = '../supabase/migrations/202612100006_quoted_question_language.sql';
+  await previous.db.exec(await readFile(new URL(migration, import.meta.url), 'utf8'));
+  const fresh = await s.post(question);
+  const selected = await previous.db.query('select question,answer_language from cs_private.turns order by position');
+  assert.deepEqual(selected.rows, [{ question, answer_language: 'en' }, { question, answer_language: 'ja' }]);
+  const languages: (string | undefined)[] = [];
+  for (const job of [old, fresh]) await answerJob(job, s.rpc, async (_, input) => {
+    languages.push(input.answerLanguage);
+    return { kind: 'insufficient' };
+  }, 'fixed');
+  assert.deepEqual(languages, ['en', 'ja']);
+});
+
+test('E06: 貼り付けた文の判定を更新しても受付済みの質問の回答言語と原文を保つ', async t => {
+  const previous = await localDatabase('202612100006_quoted_question_language.sql');
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  const question = 'What does this error message mean?\nパスワードが違います。';
+  const old = await s.post(question);
+  const migration = '../supabase/migrations/202612100007_question_request_language.sql';
+  await previous.db.exec(await readFile(new URL(migration, import.meta.url), 'utf8'));
+  const fresh = await s.post(question);
+  const selected = await previous.db.query('select question,answer_language from cs_private.turns order by position');
+  assert.deepEqual(selected.rows, [{ question, answer_language: 'ja' }, { question, answer_language: 'en' }]);
+  const languages: (string | undefined)[] = [];
+  for (const job of [old, fresh]) await answerJob(job, s.rpc, async (_, input) => {
+    languages.push(input.answerLanguage);
+    return { kind: 'insufficient' };
+  }, 'fixed');
+  assert.deepEqual(languages, ['ja', 'en']);
+});
+
+for (const [before, migration, question, original = 'ja', updated = 'en'] of [
+  ['202612100009_web_search_history.sql', '202612100010_pasted_question_language.sql', 'Explain this dialog.\nパスワードが違います。'],
+  ['202612100041_legacy_trimmed_image_sections.sql', '202612100042_displayed_message_context.sql',
+    'How can I fix this?\nThe screen says:\n本人確認をお願いいたします。'],
+  ['202612100042_displayed_message_context.sql', '202612100043_request_after_display.sql',
+    'Can you help me?\nThe screen says: 「認証に失敗しました」\n解決方法を教えてください。', 'en', 'ja'],
+  ['202612100043_request_after_display.sql', '202612100044_display_paragraphs.sql',
+    'How can I fix this?\nThe screen says: 本人確認が必要です。\n\nパスワードを変える必要があるか、確認をお願いします。', 'en', 'ja'],
+  ['202612100044_display_paragraphs.sql', '202612100045_display_requests.sql',
+    '本人確認の方法を教えてください。\nThe screen says: 本人確認が必要です。\nHow long does verification take?', 'ja', 'en'],
+  ['202612100045_display_requests.sql', '202612100046_display_message_boundaries.sql',
+    'How can I sign in?\nMessage:\n\n今すぐログインしますか？', 'ja', 'en'],
+]) {
+  test('E06: 依頼文の判定を更新しても原文と受付時に選んだ言語を維持する ' + migration, async t => {
+    const previous = await localDatabase(before);
+    t.after(() => previous.db.close());
+    await previous.db.query('insert into auth.users values ($1)', [actor]);
+    const s = await setup(false, previous);
+    assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, {
+      expectedVersion: 1, answerLanguage: 'auto',
+    })).status, 200);
+    const old = await s.post(question);
+    await previous.db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'));
+    const fresh = await s.post(question);
+    const languages: (string | undefined)[] = [];
+    for (const job of [old, fresh]) await answerJob(job, s.rpc, async (_, input) => {
+      assert.equal(input.question, question);
+      languages.push(input.answerLanguage);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.deepEqual(languages, [original, updated]);
+  });
+}
+
+test('E06: 英語の部分回答で未確認項目、再試行後の案内も英語を使う', async () => {
+  const s = await setup();
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  const primary = 'gpt-6.1-terra', retry = 'gpt-6.2-sol';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, answerLanguage: 'en', answerModel: primary })).status, 200);
+  const fact = { item: 1, text: 'Payment is due on the 20th of the following month.', evidence: [{ source: 'S1', quote: '翌月20日' }] };
+  const generate: Generate = async (model, input) => {
+    assert.equal(input.answerLanguage, 'en');
+    if (!input.checkItems) return {
+      kind: 'research', items: [{ label: 'Due date' }, { label: 'Invoice status' }, { label: '返金状況' }], findings: [fact],
+    };
+    if (model === retry) return { kind: 'findings', findings: [
+      { ...fact, item: 2, text: 'The invoice lists a payment deadline.' },
+    ] };
+    return { kind: 'handoff', text: 'A billing agent needs to check the account.' };
+  };
+  const ask = async () => {
+    await runAnswerJob(await s.post('支払期限と請求・返金状況は？'), s.rpc, model => ({ model, generate }));
+    const text = (await s.turns()).at(-1).answer;
+    assert.ok(text.startsWith(fact.text));
+    assert.doesNotMatch(text, /[ぁ-ゖァ-ヺ一-龯]/u);
+    assert.match(text, /could not verify item 3/);
+    return text;
+  };
+  assert.match(await ask(), /could not verify “Invoice status”/);
+  assert.equal((await s.call(path, actor, { expectedVersion: 2, retryModel: retry })).status, 200);
+  assert.match(await ask(), /The invoice lists a payment deadline\.[\s\S]*The remaining items need individual review\./);
+});
+
+test('E07: TryとPleaseで始まる案内の実行報告がWorkerとフォームで一致し、撤回後に残らない', async () => {
+  for (const [instruction, report] of [
+    ['Try restarting the router.', 'I tried it.'], ['Please restart the router.', 'I tried it.'],
+    ['Try restarting the router.', "I tried it, but it didn't work."],
+    ['Please restart the router.', 'I tried it, but it did not help.'],
+    ['Please try restarting the router.', "I tried it, but it didn't work."],
+    ['Try restarting the router.', 'I tried it, but I did not succeed.'],
+    ['Please restart the router.', "I've tried it."],
+    ['Please enable cookies.', 'I tried it.'],
+    ['Try disabling the VPN.', 'I tried it.'],
+    ['Please unplug the router.', "I tried it. It didn't work."],
+    ['Try restarting the router.', "I tried it. It didn't work."],
+    ['Please restart the router.', '試しました。'],
+    ['ルーターを再起動してください。', 'I tried it.'],
+  ]) {
+    const s = await setup();
+    await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+    await answerJob(await s.post('The connection dropped.'), s.rpc, async () => ({ kind: 'clarify', text: instruction }), 'fixed');
+    await answerJob(await s.post(report), s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [] }), 'fixed');
+    const draft = attemptedStepsDraft(await s.turns()).text;
+    assert.equal(draft, report === '試しました。' ? '案内「' + instruction + '」への返答「試しました。」'
+      : 'Reply “' + report + '” to “' + instruction + '”');
+    const correction = await s.post('Correction: I did not perform that step after all.');
+    await answerJob(correction, s.rpc, async (_, input) => {
+      assert.deepEqual(input.priorAttemptedSteps, [draft]);
+      return { kind: 'insufficient', correctedSteps: [draft] };
+    }, 'fixed');
+    const turns = await s.turns();
+    assert.deepEqual(turns.at(-1).correctedSteps, [draft]);
+    assert.equal(attemptedStepsDraft(turns).text, '');
+    const reports: (string[] | undefined)[] = [];
+    await answerJob(await s.post('What should I do next?'), s.rpc, async (_, input) => {
+      reports.push(input.priorAttemptedSteps);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.deepEqual(reports, [undefined]);
+  }
+});
+
+test('E07: 複数操作を確定後も保持し、聞き直しには撤回した操作を渡さない', async () => {
+  const restart = 'I restarted the router';
+  const diagnostics = 'ran the diagnostic.';
+  const settings = 'I opened Settings';
+  for (const [first, second, retained] of [
+    [settings, 'restarted the router at 10 a.m. yesterday, but it still failed.', settings],
+    [restart, diagnostics, diagnostics],
+  ]) {
+    const s = await setup();
+    const report = first + ' and ' + second;
+    const job = await s.post(report);
+    assert.equal(attemptedStepsDraft(await s.turns()).text, [first, second].join('\n'));
+    await answerJob(job, s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [report] }), 'fixed');
+    assert.deepEqual((await s.turns()).at(-1).attemptedSteps, [report]);
+    assert.equal(attemptedStepsDraft(await s.turns()).text, [first, second].join('\n'));
+    await answerJob(await s.post('Actually, I did not restart the router.'), s.rpc, async () => ({ kind: 'insufficient' }), 'fixed');
+    assert.equal(attemptedStepsDraft(await s.turns()).text, retained);
+    await answerJob(await s.post('What should I try next?'), s.rpc, async (_, input) => {
+      assert.deepEqual(input.priorAttemptedSteps, [retained]);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+  }
+});
+
+test('E07: 旧形式の一括撤回と別の操作の否定を下書きと次の回答の両方に反映する', async () => {
+  const s = await setup();
+  const first = 'I restarted the router, checked the cable';
+  const last = 'ran the diagnostic.';
+  const report = first + ', and ' + last;
+  await answerJob(await s.post(report), s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [report] }), 'fixed');
+  const job = await s.post('The first two actions were incorrectly reported. Actually, I did not run the diagnostic.');
+  const { token } = await s.rpc<Claim>('cs_claim_answer', { job });
+  assert.equal(await s.rpc('cs_complete', { job, token, body: 'Thanks for clarifying.', cited: [],
+    route: { correctedSteps: [first, last] } }), true);
+  const turns = await s.turns();
+  assert.deepEqual(turns.at(-1).correctedSteps, [first, last]);
+  assert.equal(attemptedStepsDraft(turns).text, '');
+  await answerJob(await s.post('What should I try next?'), s.rpc, async (_, input) => {
+    assert.equal(input.priorAttemptedSteps, undefined);
+    return { kind: 'insufficient' };
+  }, 'fixed');
+});
+
+test('E07: ボタン名の列挙で別の操作を撤回しない', async () => {
+  for (const [report, denial] of [
+    ['I opened Settings.', 'Actually, I did not select either Restart Router or Open Settings.'],
+    ['I downloaded settings.', 'I did not open either upload options or download settings.'],
+  ]) {
+    const s = await setup();
+    for (const question of [report, denial]) {
+      await answerJob(await s.post(question), s.rpc, async () => ({
+        kind: 'insufficient', attemptedSteps: question === report ? [report] : [],
+      }), 'fixed');
+    }
+    assert.equal(attemptedStepsDraft(await s.turns()).text, report);
+    await answerJob(await s.post('What should I try next?'), s.rpc, async (_, input) => {
+      assert.deepEqual(input.priorAttemptedSteps, [report]);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+  }
+});
+
+test('E07: 否定に続けて報告した代わりの操作を下書きと回答入力に残す', async () => {
+  for (const [correction, expected] of [
+    ['I did not check the router, and reset the password instead.', 'reset the password instead.'],
+    ['Actually, I did not check the router, and reset the password instead.', 'reset the password instead.'],
+    ['I did not check the router and then reset the password.', 'reset the password.'],
+    ['Actually, I did not check the router and instead reset my password.', 'reset my password.'],
+    ['Actually, I did not check the router but reset my password instead.', 'reset my password instead.'],
+    ['I did not check the router, but did reset my password.', 'did reset my password.'],
+    ['I did not check the router, but I did update the app.', 'I did update the app.'],
+    ['I did not check the router; instead, I restarted my phone.', 'I restarted my phone.'],
+    ['I did not check the router and instead, reset my password.', 'reset my password.'],
+  ]) {
+    const s = await setup();
+    for (const report of ['I checked the router.', correction]) {
+      await answerJob(await s.post(report), s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [report] }), 'fixed');
+    }
+    assert.equal(attemptedStepsDraft(await s.turns()).text, expected);
+    await answerJob(await s.post('What should I try next?'), s.rpc, async (_, input) => {
+      assert.deepEqual(input.priorAttemptedSteps, [expected]);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+  }
+});
+
+test('E07: 時刻を含む旧形式の一括記録を訂正しても、別の操作を下書きと回答入力に残す', async () => {
+  for (const [correction, keepCable, target = 'the cable'] of [
+    ['Actually, I did not restart the router at 10 AM.', true],
+    ['Actually, I did not restart the router at 10 AM, but I did check the cable.', true],
+    ['Actually, I did not restart the router at 10 AM or check the cable.', false],
+    ['Actually, I did not restart the router at 10 AM or check DNS settings.', false, 'DNS settings'],
+    ['Actually, I did not restart the router at 10 AM and did not check the cable.', false],
+  ] as const) {
+    const s = await setup();
+    const group = 'I restarted the router at 10 AM, checked ' + target;
+    const report = group + ', and ran the diagnostic.';
+    await answerJob(await s.post(report), s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [report] }), 'fixed');
+    const job = await s.post(correction);
+    const { token } = await s.rpc<Claim>('cs_claim_answer', { job });
+    assert.equal(await s.rpc('cs_complete', { job, token, body: 'Thanks for clarifying.', cited: [],
+      route: { correctedSteps: [group] } }), true);
+    const expected = [...(keepCable ? ['checked the cable'] : []), 'ran the diagnostic.'];
+    assert.equal(attemptedStepsDraft(await s.turns()).text, expected.join('\n'));
+    await answerJob(await s.post('What should I try next?'), s.rpc, async (_, input) => {
+      assert.deepEqual(input.priorAttemptedSteps, expected);
+      return { kind: 'insufficient' };
+    }, 'fixed');
+  }
+});
+
+test('E07: 相談を送信する前に英語の転送・受付完了を表示せず、確認済みの説明は残す', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const fact = 'Your invoice is due next month.';
+  for (const [kind, claim] of [
+    ['handoff', "I've forwarded your request to support."],
+    ['handoff', 'I’ll forward your request to support.'],
+    ['handoff', 'Your request has been forwarded to support.'],
+    ['handoff', 'We’ve already escalated this to an agent.'],
+    ['handoff', 'I have notified our support team.'],
+    ['handoff', "I'll put you in touch with a support agent."],
+    ['handoff', "I've passed your request to the support team."],
+    ['handoff', 'Our support team has been notified.'],
+    ['handoff', 'Your request has been forwarded to our billing team.'],
+    ['handoff', 'Your request has been forwarded to our customer service team.'],
+    ['handoff', 'I’m transferring you to a support agent now.'],
+    ['handoff', 'I have notified our technical support team.'],
+    ['handoff', 'I will connect you with a human agent.'],
+    ['handoff', 'A support ticket has been created for you.'],
+    ['handoff', 'Your request has already been forwarded to support.'],
+    ['handoff', 'You have been connected to our support team.'],
+    ['insufficient', 'Your support ticket has been submitted.'],
+    ['answer', 'I have opened a support ticket for you.'],
+    ['clarify', 'I will send this to support.'],
+  ]) {
+    const reason = kind === 'clarify' ? 'Which invoice do you mean?' : fact;
+    await answerJob(await s.post('Can someone help?'), s.rpc, async (_, input) => ({
+      kind, text: reason + ' ' + claim, cited: [input.sources[0].id],
+      ...(kind === 'answer' && { evidence: [{ source: 'S1', quote: '翌月20日', claim: reason }] }),
+    }), 'fixed');
+    const chat = await (await s.call(s.chat, s.key)).json();
+    assert.equal(chat.turns.at(-1).answer, reason, claim);
+    assert.equal(chat.handoffEnabled, false);
+    assert.deepEqual(chat.handoffs, []);
+  }
+  await answerJob(await s.post('Can I talk to someone?'), s.rpc, async () =>
+    ({ kind: 'handoff', text: "I've forwarded your request to support." }), 'fixed');
+  assert.equal((await s.turns()).at(-1).answer, 'This needs individual review.');
+  assert.deepEqual(s.mailJobs, []);
+});
+
+test('E07: 説明文やPleaseの有無にかかわらず試した操作をフォームと回答Workerに渡す', async () => {
+  for (const [answer, instruction] of [
+    ['The connection may have timed out. Please restart the router.', 'Please restart the router.'],
+    ['Please note that rebooting can take two minutes. Restart the router.', 'Restart the router.'],
+    ['Please refresh the page.', 'Please refresh the page.'],
+    ['Open Settings.', 'Open Settings.'],
+    ['- Restart the router.', '- Restart the router.'],
+  ]) {
+    const s = await setup();
+    await answerJob(await s.post('The page will not load.'), s.rpc, async () => ({ kind: 'clarify', text: answer }), 'fixed');
+    const reply = "I tried it. It didn't work.";
+    const job = await s.post(reply);
+    const draft = 'Reply “' + reply + '” to “' + instruction + '”';
+    assert.equal(attemptedStepsDraft(await s.turns()).text, draft);
+    await answerJob(job, s.rpc, async () => ({ kind: 'insufficient', attemptedSteps: [] }), 'fixed');
+    assert.equal(attemptedStepsDraft(await s.turns()).text, draft);
+    let prior: string[] | undefined;
+    await answerJob(await s.post('What else can I do?'), s.rpc, async (_, input) => {
+      prior = input.priorAttemptedSteps;
+      return { kind: 'insufficient' };
+    }, 'fixed');
+    assert.deepEqual(prior, [draft]);
+  }
+});
+
+test('E07: 同じ発言で取り消した操作報告をフォームと回答Workerに引き継がない', async () => {
+  const s = await setup();
+  await answerJob(await s.post('Connection failed.'), s.rpc,
+    async () => ({ kind: 'clarify', text: 'Restart the router.' }), 'fixed');
+  for (const [question, attemptedSteps] of [
+    ["I tried it. Actually, I didn't.", []],
+    ["I restarted the router. Actually, I didn't restart the router.", ['I restarted the router.']],
+    ['I restarted the router, but actually I did not restart the router.', ['I restarted the router, but actually I did not restart the router.']],
+    ['ルーターを再起動しました。実は再起動していません。', ['ルーターを再起動しました。']],
+  ] as const) {
+    const job = await s.post(question);
+    assert.equal(attemptedStepsDraft(await s.turns()).text, '');
+    await answerJob(job, s.rpc, async () => ({ kind: 'insufficient', attemptedSteps, correctedSteps: [] }), 'fixed');
+    assert.equal(attemptedStepsDraft(await s.turns()).text, '');
+  }
+  const observed: (string[] | undefined)[] = [];
+  await answerJob(await s.post('What else can I do?'), s.rpc, async (_, input) => {
+    observed.push(input.priorAttemptedSteps);
+    return { kind: 'insufficient' };
+  }, 'fixed');
+  assert.deepEqual(observed, [undefined]);
+});
+
+test('E07: 短縮形の接続済み通知や、別の条件節を伴う転送の約束も表示しない', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  for (const text of [
+    "You've been connected to our support team.",
+    "Your request's already been forwarded to support.",
+    "We'll have an agent reach out to you shortly.",
+    "We'll forward your request to support, and when you click Save your settings will be updated.",
+    'The support team will automatically contact you within 24 hours.',
+    'If you submit the form, the help page will display a receipt, but our support team will contact you now.',
+  ]) {
+    await answerJob(await s.post('Can someone help?'), s.rpc, async () => ({ kind: 'handoff', text }), 'fixed');
+    const reply = await (await s.call(s.chat, s.key)).json();
+    assert.equal(reply.turns.at(-1).answer, 'This needs individual review.');
+    assert.deepEqual(reply.handoffs, []);
+  }
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 2, answerLanguage: 'ja' })).status, 200);
+  await answerJob(await s.post('担当者に相談できますか？'), s.rpc, async () => ({
+    kind: 'handoff', text: '担当者から24時間以内にご連絡いたします。',
+  }), 'fixed');
+  const reply = await (await s.call(s.chat, s.key)).json();
+  assert.equal(reply.turns.at(-1).answer, 'この内容は個別の確認が必要です。');
+  assert.deepEqual(reply.handoffs, []);
+  assert.deepEqual(s.mailJobs, []);
+});
+
+test('E07: 部署を主語にした受付、改行を含む転送、日本語の通知完了も送信前には表示しない', async () => {
+  const s = await setup();
+  const settings = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(settings, actor, { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const verify = async (claim: string, expected: string) => {
+    await answerJob(await s.post('担当者に相談できますか？'), s.rpc, async () => ({ kind: 'handoff', text: claim }), 'fixed');
+    const chat = await (await s.call(s.chat, s.key)).json();
+    assert.equal(chat.turns.at(-1).answer, expected);
+    assert.deepEqual(chat.handoffs, []);
+  };
+  await verify('Our support team has received your request.', 'This needs individual review.');
+  await verify("I've filed your support ticket. A specialist will get back to you.", 'This needs individual review.');
+  await verify('Your request has already been\nforwarded to our support team.', 'This needs individual review.');
+  await verify('I’ll go ahead and forward your request to our support team.', 'This needs individual review.');
+  await verify('Your support ticket #1234 has been created.', 'This needs individual review.');
+  await verify('The support team will email you shortly.', 'This needs individual review.');
+  await verify('Someone from our support team will be contacting you shortly.', 'This needs individual review.');
+  await verify('After that message, the support team will be in touch.', 'This needs individual review.');
+  await verify('The support team will email you “What happens after you submit the form”.', 'This needs individual review.');
+  await verify('The support team will email you instructions about what happens after submission.', 'This needs individual review.');
+  await verify('The support team will email you the steps to follow after submitting.', 'This needs individual review.');
+  await verify('Your details have been shared with our support team.', 'This needs individual review.');
+  await verify('Your support request was successfully closed.', 'This needs individual review.');
+  assert.equal((await s.call(settings, actor, { expectedVersion: 2, answerLanguage: 'ja' })).status, 200);
+  await verify('サポート窓口でご相談を受け付けました。', 'この内容は個別の確認が必要です。');
+  await verify('担当者に通知しました。返信をお待ちください。', 'この内容は個別の確認が必要です。');
+  await verify('担当者に引き継ぎ済みです。', 'この内容は個別の確認が必要です。');
+  await verify('ご相談を受け付けました。担当者が折り返しご連絡いたします。', 'この内容は個別の確認が必要です。');
+  await verify('サポート担当者より、後ほどご連絡いたします。', 'この内容は個別の確認が必要です。');
+  await verify('フォーム送信後の手順について、担当者からご連絡いたします。', 'この内容は個別の確認が必要です。');
+  await verify('担当者から、フォーム送信後の手順についてご連絡いたします。', 'この内容は個別の確認が必要です。');
+  assert.deepEqual(s.mailJobs, []);
+});
+
+test('E07: 連絡予定の確約は隠し、相談受付を条件とした案内を残す', async () => {
+  const languages = { en: 'This needs individual review.', ja: 'この内容は個別の確認が必要です。' };
+  for (const [language, claims, procedures] of [
+    ['en', ['Customer service is going to email you shortly.', 'We’re going to contact you tomorrow.',
+      'You will be contacted by our support team shortly.',
+      'You will be contacted by our dedicated specialist.',
+      'You will be contacted shortly by our support team.',
+      'You will be contacted soon by a specialist.',
+      'You will be contacted within one business day by the support team.',
+      'You will be contacted within one to two business days by our support team.',
+      'You will be contacted after 5 PM by the support team.',
+      'You will be contacted before the end of the day by our support team.',
+      'You will be contacted after business hours by our support team.',
+      'You will be contacted by phone by our dedicated specialist.',
+      'You will be contacted via email by our support team.',
+      'You will be contacted by a specialist shortly.',
+      'You will be contacted by a member of our staff.',
+      'You will be contacted by the delivery team and by our support team.',
+      'You will be contacted by the accounting department or by a specialist.',
+      'After you send your email address here, our support team will contact you.'],
+      ['Once the support request is received, our support team will follow up.',
+        'Once our support team receives your request, a specialist will follow up.']],
+    ['en', [
+      'You will be contacted by the delivery team and also by our support team.',
+      'You will be contacted by the delivery team as well as by a specialist.',
+      'You will be contacted by the delivery team and then contacted by our support team.',
+      'You will be contacted by the delivery team and you will be contacted by a specialist.',
+      'You will hear back within one business day from our support team.',
+      'You can expect to hear back from our support team within one business day.',
+      'You will hear back from our support team shortly.',
+      "You'll hear back from a specialist tomorrow.",
+      "You'll receive a follow-up from our support team.",
+      'You will receive a follow-up email from our technical support team.',
+      'You will get a reply from a support agent tomorrow.'],
+      [
+        'Once you submit the form, you will receive a follow-up from our support team.',
+        'After submitting the form, you will receive a follow-up email from our technical support team.',
+        'You will get a reply from support after submitting the form.',
+        'After submitting the form, you will hear back from our support team shortly.',
+        'After submitting the form, you can expect to hear back within 2 days from our support team.',
+        'After you submit the form, you will be contacted by the delivery team and then contacted by our support team.',
+        'You will receive an invoice from the billing team.',
+        'After you submit the form, you will be contacted by a specialist shortly.',
+        'After you submit the form, you will be contacted by our dedicated specialist.',
+        'After you submit the form, you will be contacted within one business day by the support team.',
+        'You will be contacted after business hours by our support team once you submit the form.',
+        'You will be contacted shortly by our support team after you submit the form.',
+        'After you submit the form, you will be contacted by our support team shortly.']],
+    ['ja', ['ご相談は担当者に引き継がれました。', '担当者から、遅くとも翌営業日までにご連絡いたします。', 'サポート担当から３営業日以内に返信いたします。'],
+      ['フォーム送信後、担当者から遅くとも翌営業日までにご連絡いたします。',
+        'お問い合わせを受け付けましたら、担当者からご連絡いたします。']],
+  ] as const) {
+    for (const group of [claims, procedures]) {
+      const s = await setup();
+      assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+        { expectedVersion: 1, answerLanguage: language })).status, 200);
+      for (const text of group) {
+        await answerJob(await s.post('担当者に相談できますか？'), s.rpc, async () => ({ kind: 'handoff', text }), 'fixed');
+        const chat = await (await s.call(s.chat, s.key)).json();
+        assert.equal(chat.turns.at(-1).answer, group === claims ? languages[language] : text, text);
+        assert.deepEqual(chat.handoffs, []);
+      }
+      assert.deepEqual(s.mailJobs, []);
+    }
+  }
+});
+
+test('E09: 一般的な承認手続きの説明と内部出典を保つ', async () => {
+  const procedures = [
+    'When you click Save, the request is sent to your manager for approval.',
+    'We send the request to your manager for approval.',
+    'When you click Save, we send the request to your manager for approval.',
+    'Your request is sent for approval.',
+    'Your ticket is created automatically at checkout.',
+    'After you click Submit, we will forward your request to the manager.',
+    'We will send the request to your manager for approval when you click Submit.',
+    'Your request will be sent for approval.',
+    'When the support team has been notified, check the status page.',
+    'Check the status page once the support team has been notified.',
+    'The confirmation page displays 「お問い合わせを受け付けました。」 after you submit the form.',
+    'After submitting the form, the confirmation page displays the message “Your request has been submitted.”',
+    'When you click Submit, you should see the message “Your request has been submitted.”',
+    'The message “Your request has been submitted.” should appear.',
+    'After submission, the support team will email you a copy.',
+    'Once the form is submitted, the support team will email you a copy.',
+    'The support team will email you instructions after you submit the form.',
+    'Your support request is closed automatically after 30 days of inactivity.',
+    'Once your ticket has been closed, you can check its history.',
+    'フォーム送信後に「担当者に通知しました」と表示されたら、画面を閉じてください。',
+  ];
+  const waysToSubmit = [
+    'For online requests, after you submit the form, the support team will email you a copy.',
+    'For online requests, after you submit the form, someone from support will be contacting you shortly.',
+    'The support team will email you “A copy of your request” after you submit the form.',
+    'フォーム送信後、担当者より折り返しご連絡いたします。',
+    'フォーム送信後、通常は担当者からご返信が届きます。',
+    'If you submit the form, your request will be forwarded to our support team, and our support staff will contact you.',
+    'Once the support form is submitted, an agent will call you.',
+    'Once the support request is received, our support team will follow up.',
+    'Our support team is going to email you once your request has been received.',
+    'フォームを送信した場合、担当者が24時間以内にご連絡いたします。',
+    'フォーム送信後、担当者から遅くとも翌営業日までにご連絡いたします。',
+  ];
+  const title = 'Approval guide';
+  const workflowNotifications = [
+    'When you click Save, we notify your project team.',
+    'You will be notified by the billing department when your invoice is paid.',
+    'You will be contacted by the delivery team to schedule delivery after your order ships.',
+    'You will be contacted by a delivery specialist to schedule delivery after your order ships.',
+    'You will be contacted by the delivery team, once your delivery address has been verified by our support team.',
+    'You will be contacted by the delivery team after your order is confirmed by support.',
+    'You will be contacted by the delivery team after approval by support.',
+    'You will be contacted by the delivery team and your address will be verified by our support team.',
+    'You will be contacted by the delivery team and your address checked by support.',
+    'You will be notified by email after approval by our support team.',
+    'You will be notified by phone after verification by a support agent.',
+    'You will be contacted by the delivery team to arrange a pickup approved by support.',
+  ];
+  for (const facts of [procedures, waysToSubmit, workflowNotifications]) {
+    const s = await setup();
+    assert.equal((await s.call(s.documents, actor, { title, text: facts.join('\n'), publish: true })).status, 201);
+    for (const text of facts) {
+      await answerJob(await s.post('What happens when I click Save?'), s.rpc, async (_, input) => ({
+        kind: 'answer', text, cited: [input.sources.find(source => source.title === title)!.id],
+        evidence: [{ source: 'S' + (input.sources.findIndex(source => source.title === title) + 1), quote: text, claim: text }],
+      }), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, text);
+      assert.equal(turn.sources.length, 1);
+      assert.equal(turn.sources[0].title, title);
+    }
+  }
+});
+
+test('E09: 通常回答から転送文を除いても、確認できた説明と対応する内部出典だけを残す', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const due = 'Payment is due on the 25th.';
+  const claim = "I've forwarded your request to support.";
+  const docs = ['Standard invoices are due on the 25th.', 'The support team reviews requests after form submission.'];
+  for (const [i, text] of docs.entries()) {
+    assert.equal((await s.call(s.documents, actor, { title: 'Guide ' + i, text, publish: true })).status, 201);
+  }
+  for (const scoped of [true, false]) {
+    await answerJob(await s.post('When is payment due and what happens to my support request?'), s.rpc, async (_, input) => {
+      const ref = (i: number) => 'S' + (input.sources.findIndex(source => source.title === 'Guide ' + i) + 1);
+      return resolveAnswer({
+        kind: 'answer', text: due + ' ' + claim, cited: scoped ? [ref(0), ref(1)] : [ref(1)],
+        ...(scoped && { evidence: [
+          { source: ref(1), claim, quote: docs[1] },
+          { source: ref(0), claim: due, quote: docs[0] },
+        ] }),
+      }, input);
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, scoped ? due : 'This needs individual review.');
+    assert.deepEqual(turn.sources.map((source: { title:string }) => source.title), scoped ? ['Guide 0'] : []);
+  }
+});
+
+test('E09: 通常回答でも提示した引用を検証し、対応が確認できた出典だけを記録する', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const due = 'Payment is due on the 20th.';
+  const late = 'Late forms are reviewed on the next business day.';
+  const docs = [
+    { title: 'Payment process', text: due + ' ' + late },
+    { title: 'Return process', text: 'Returns can be requested through the form.' },
+  ];
+  for (const doc of docs) assert.equal((await s.call(s.documents, actor, { ...doc, publish: true })).status, 201);
+  for (const scenario of ['confirmed', 'incorrect quote', 'unrelated citation', 'missing claim']) {
+    const wrong = 'Payment is due on the 25th.';
+    const text = (scenario === 'incorrect quote' ? wrong : due) + ' ' + late;
+    await answerJob(await s.post('When is payment due and what happens to late forms?'), s.rpc, async (_, input) => {
+      const ref = (i: number) => 'S' + (input.sources.findIndex(doc => doc.title === docs[i].title) + 1);
+      return resolveAnswer({
+        kind: 'answer', text, cited: scenario === 'unrelated citation' ? [ref(0), ref(1)] : [ref(0)],
+        evidence: [
+          { source: ref(0), claim: scenario === 'incorrect quote' ? wrong : due, quote: scenario === 'incorrect quote' ? wrong : due },
+          ...(scenario === 'missing claim' ? [] : [{ source: ref(0), claim: late, quote: late }]),
+        ],
+      }, input);
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    if (scenario === 'incorrect quote' || scenario === 'missing claim') {
+      assert.doesNotMatch(turn.answer ?? '', /payment is due|late forms are reviewed/iu);
+      assert.deepEqual(turn.sources, []);
+    } else {
+      assert.equal(turn.answer, text);
+      assert.deepEqual(turn.sources.map((source: { title: string }) => source.title), [docs[0].title]);
+    }
+  }
+});
+
+test('E09: 時刻の略記や番号付きリストにも対応する文の直後に出典を付ける', async () => {
+  const s = await setup();
+  for (const [separator, statements] of [
+    [' ', ['Submit the form by 5 p.m. UTC on Fridays.', 'The fee is 2.5 USD.']],
+    [' ', ['Support opens at 9 a.m. Monday through Friday.', 'Holiday hours may vary.']],
+    [' ', ['Support opens at 9 a.m.', 'Monday is a holiday.']],
+    [' ', ['The app shows “Saved.”', 'You can close the settings page.']],
+    [' ', ['1. Choose “Save.”', '2. Close the dialog.']],
+    ['\n', ['1. Enable cookies.', '2. Reload the settings page.']],
+  ] as const) {
+    const pages = statements.map((text, i) => {
+      const url = 'https://help.example.test/settings/' + i;
+      return { url, foundUrl: url, title: 'Guide ' + i, text, evidenceKind: 'page_body' as const, retrievedAt: new Date().toISOString() };
+    });
+    for (const includeNumber of [true, false]) {
+      const text = statements.join(separator);
+      await answerJob(await s.post('What are the settings instructions?'), s.rpc, async (_, input) => resolveAnswer(
+        input.checkItems ? {
+          kind: 'findings', findings: [{ item: 1, text,
+            evidence: pages.map((page, i) => ({ source: 'W' + (i + 1), quote: page.text,
+              claim: includeNumber ? page.text : page.text.replace(/^\d+\.\s+/u, '') })),
+          }],
+        } : { kind: 'research', items: [{ label: 'Settings', terms: ['settings'] }] }, input), 'fixed', undefined, async () => pages);
+      const turn = (await s.turns()).at(-1);
+      assert.equal(turn.answer, text);
+      assert.deepEqual(turn.sources, pages.map((page, i) => ({
+        title: page.title, url: page.url, offsets: [i ? text.length : statements[0].length],
+      })));
+    }
+  }
+});
+
+test('E09: 手順だけを導く見出しを保持し、根拠のない事実まで免除しない', async () => {
+  const s = await setup();
+  for (const [heading, supported, customSteps] of [
+    ['To change your payment method:', true, ['1. Open Settings.', '2. Select a new payment method.']],
+    ['To sign in:', true, ['1. Click “Sign in”.']],
+    ['To reset account password:', true, ['1. Open Settings.', '2. Select “Reset account password”.']],
+    ['To sign in to Microsoft 365:', true, ['1. Select “Sign in to Microsoft 365”.']],
+    ['手順：', true, ['１．設定を開きます。', '２．接続を選択します。']],
+    ['To sign in:', false, ['1. Select the resign instructions.']],
+    ['支払方法を変更するには：', true],
+    ['Steps:', true],
+    ['Refunds are available for 30 days:', false],
+    ['To change your payment method, you have 30 days:', false],
+    ['To change your payment method within thirty days:', false],
+    ['To cancel without paying fees:', false],
+    ['To renew at no additional cost:', false],
+  ] as const) {
+    const steps = customSteps ?? (heading.startsWith('支払方法') ? ['1. 設定を開いてください。', '2. 新しい支払方法を選んでください。']
+      : ['1. Open Settings.', '2. Select a new payment method.']);
+    const pages = steps.map((text, index) => {
+      const url = 'https://help.example.test/payment-settings/' + index;
+      return { url, foundUrl: url, title: 'Step ' + (index + 1), evidenceKind: 'page_body' as const,
+        text: text.replace(/^\d+\. /u, ''), retrievedAt: new Date().toISOString() };
+    });
+    const text = [heading, ...steps].join('\n');
+    await answerJob(await s.post('How do I change payment settings?'), s.rpc, async (_, input) => resolveAnswer(
+      input.checkItems ? { kind: 'findings', findings: [{ item: 1, text,
+        evidence: pages.map((page, index) => ({ source: 'W' + (index + 1), quote: page.text, claim: steps[index] })),
+      }] } : { kind: 'research', items: [{ label: 'Settings', terms: ['settings'] }] }, input), 'fixed', undefined, async () => pages);
+    const turn = (await s.turns()).at(-1);
+    if (supported) {
+      assert.equal(turn.answer, text);
+      assert.deepEqual(turn.sources, pages.map((page, index) => ({
+        title: page.title, url: page.url, offsets: [index ? text.length : heading.length + 1 + steps[0].length],
+      })));
+    } else {
+      assert.ok(!turn.answer.includes(heading), heading);
+      assert.deepEqual(turn.sources, []);
+    }
+  }
+});
+
+test('E09: 日本語の未確認項目が受付の画面文言でも確認済みの部分回答を残す', async () => {
+  const s = await setup();
+  const fact = '支払期限は翌月20日です。';
+  for (const label of ['担当者に引き継ぎました', '担当者に通知しましたか', '支払期限の例外']) {
+    await answerJob(await s.post('支払期限と担当者への相談後に表示される画面の文言は？'), s.rpc, async () => ({
+      kind: 'research', items: [{ label: '支払期限' }, { label }],
+      findings: [{ item: 1, text: fact, evidence: [{ source: 'S1', quote: '翌月20日' }] }],
+    }), 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.startsWith(fact));
+    assert.match(turn.answer, /裏付けを確認できませんでした/);
+    assert.equal(turn.sources.length, 1);
+    if (label.startsWith('担当者')) assert.match(turn.answer, /項目2について/);
+  }
+});
+
+test('E09: 複数の文をまとめたclaimや出典IDだけで未確認の返金条件を確定しない', async () => {
+  const s = await setup();
+  const payment = 'Payment is due on the 20th.';
+  const refund = 'Refunds are available for 30 days.';
+  for (const format of ['direct', 'without evidence', 'research']) {
+    const text = payment + ' ' + refund;
+    const evidence = [{ source: 'S1', claim: text, quote: '翌月20日' }];
+    await answerJob(await s.post('When is payment due, and can I get a refund?'), s.rpc, async (_, input) => {
+      if (format === 'research') return input.checkItems ? { kind: 'findings', findings: [] }
+        : { kind: 'research', items: [{ label: 'Payment and refunds' }], findings: [{ item: 1, text, evidence }] };
+      return resolveAnswer({ kind: 'answer', text, cited: ['S1'], ...(format === 'direct' && { evidence }) }, input);
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.doesNotMatch(turn.answer ?? '', /30 days/);
+    assert.deepEqual(turn.sources, []);
+  }
+});
+
+test('E09: 調査中は対応する回答文がない引用で他の文を裏付けない', async () => {
+  const s = await setup();
+  const deadline = 'Payment is due on the 20th.';
+  const refund = 'You can request a refund within 30 days.';
+  await answerJob(await s.post('What is the payment deadline?'), s.rpc, async (_, input) => ({
+    kind: input.checkItems ? 'findings' : 'research',
+    items: [{ label: 'Payment terms' }],
+    findings: input.checkItems ? [{ item: 1, text: deadline, evidence: [{ source: 'S1', quote: '翌月20日' }] }]
+      : [{ item: 1, text: deadline + ' ' + refund, evidence: [
+        { source: 'S1', claim: deadline, quote: '翌月20日' },
+        { source: 'S1', quote: '翌月' },
+      ] }],
+  }), 'fixed');
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, deadline);
+  assert.equal(turn.sources.length, 1);
+});
+
+test('E09: 転送の誤案内を除いた後も各事実と一般検索のリンクが対応する', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const approval = 'The request is sent to your manager for approval.';
+  const email = 'The confirmation email arrives later.';
+  const claim = 'I have forwarded your request to support.';
+  for (const first of [approval, claim]) for (const reverse of [false, true]) for (const structured of [true, false]) {
+    const lines = reverse ? [email, first] : [first, email];
+    const pages = lines.map((text, i) => {
+      const url = 'https://help.example.test/save/' + i;
+      return { evidenceKind: 'page_body' as const, url, foundUrl: url, text, title: 'Guide ' + i, retrievedAt: new Date().toISOString() };
+    });
+    const job = await s.post('What happens to the approval request and confirmation email?');
+    await answerJob(job, s.rpc, async (_, input) => {
+      if (!input.pages) return { kind: 'research', terms: ['request'], items: structured
+        ? lines.map(text => ({ label: text === email ? 'Email' : 'Approval', terms: ['request'] })) : undefined };
+      if (structured) return { kind: 'findings', findings: lines.map((text, i) =>
+        ({ item: i + 1, text, evidence: [{ source: 'W' + (i + 1), quote: text }] })) };
+      return { kind: 'answer', text: lines.map((text, i) => text + '[[W' + (i + 1) + ']]').join('\n'),
+        cited: input.pages.map(page => page.id) };
+    }, 'fixed', undefined, async () => pages);
+    const turn = (await s.turns()).at(-1);
+    const kept = pages.filter(page => page.text !== claim);
+    const facts = kept.map(page => page.text).join('\n');
+    assert.equal(turn.answer, facts + (structured && first === claim ? '\nI could not verify “Approval” from the available sources.' : ''));
+    assert.deepEqual(turn.sources, kept.map(({ title, url, text }) =>
+      ({ title, url, offsets: [facts.indexOf(text) + text.length] })));
+  }
+});
+
+test('E09: 一つの確認項目に混在する転送文の出典を除き、残った文のリンクだけを保存する', async () => {
+  const s = await setup();
+  const fact = 'A confirmation email arrives later.';
+  const claim = 'I have forwarded your request to support.';
+  for (const reverse of [true, false]) for (const scoped of [true, false]) {
+    const lines = reverse ? [claim, fact] : [fact, claim];
+    const pages = lines.map((line, i) => {
+      const url = 'https://help.example.test/confirmation/' + i;
+      const text = scoped ? (line === fact ? '確認メールを後で送信' : '転送の例') : line;
+      return { url, foundUrl: url, title: 'Guide ' + i, text, evidenceKind: 'page_body' as const, retrievedAt: new Date().toISOString() };
+    });
+    await answerJob(await s.post('What happens after submitting a support form?'), s.rpc, async (_, input) =>
+      resolveAnswer(!input.pages ? { kind: 'research', items: [{ label: 'What happens next', terms: ['form'] }] } : {
+        kind: 'findings', findings: [{ item: 1, text: lines.join(' ') + (reverse ? '[[W1]][[W2]]' : ''), evidence: pages.map(({ text }, i) => ({
+          source: 'W' + (i + 1), quote: text, ...(scoped && { claim: lines[i] }),
+        })).reverse() }],
+      }, input), 'fixed', undefined, async () => pages);
+    const turn = (await s.turns()).at(-1), page = pages[lines.indexOf(fact)];
+    assert.equal(turn.answer, fact);
+    assert.deepEqual(turn.sources, [{ title: page.title, url: page.url, offsets: [fact.length] }]);
+    assert.equal((await s.adminTurns()).at(-1).sources.length, 1);
+  }
+});
+
+test('E10: 比較の指定が調査計画から漏れても英語の原質問から照合と差分確認を行う', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/policy';
+  const gap = 'difference';
+  const difference = 'The published deadline is 5 days later.';
+  const calls: string[] = [];
+  const question = 'Compare our payment deadline with the public policy and tell me the difference.';
+  const job = await s.post(question);
+  await answerJob(job, s.rpc, async (_, input) => {
+    if (input.reviewComparison) {
+      calls.push('review');
+      return { kind: 'coverage', missing: input.reviewComparison.some(row => row.text === difference) ? [] : [gap] };
+    }
+    if (input.checkItems) {
+      calls.push('check');
+      return { kind: 'findings', findings: [{ item: 2, text: difference,
+        evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: '25th' }] }] };
+    }
+    return resolveAnswer({ kind: 'research', goal: '条件・例外', terms: ['policy'],
+      items: [{ label: 'Local deadline', terms: ['policy'] }],
+      findings: [{ item: 1, text: 'Payment is due on the 20th.', evidence: [{ source: 'S1', quote: '翌月20日' }] }],
+    }, input);
+  }, 'fixed', undefined, async (_job, _lease, _terms, _start, _deadline, goal) => {
+    calls.push('lookup-' + goal);
+    return [{ url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: '25th', retrievedAt: new Date().toISOString() }];
+  });
+  const [turn] = await s.adminTurns();
+  assert.deepEqual(calls, ['review', 'lookup-比較', 'check', 'review']);
+  assert.match(turn.answer, /5 days later/);
+  assert.equal(turn.sources.length, 2);
+});
+
+test('E09: 残った各文に出典を付け、言語の異なる根拠と文の対応が不明なら再照合する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, {
+    expectedVersion: 1, answerLanguage: 'en',
+  })).status, 200);
+  const statements = ['The request is logged.', 'I have forwarded your request to support.', 'An email arrives within 24 hours.'];
+  const pages = [statements[0], statements[1], '24時間以内にメールが届きます。'].map((text, i) => {
+    const url = 'https://help.example.test/submission/' + i;
+    return { url, foundUrl: url, title: 'Guide ' + i, text, evidenceKind: 'page_body' as const, retrievedAt: new Date().toISOString() };
+  });
+  for (const firstResponse of ['claims', 'claims-without-handoff', 'unscoped', 'still-unsupported']) {
+    let checks = 0;
+    await answerJob(await s.post('What happens when I submit the form?'), s.rpc, async (_, input) => {
+      if (!input.checkItems) return resolveAnswer({
+        kind: 'research', items: [{ label: 'Submission procedure', terms: ['form'] }],
+      }, input);
+      checks++;
+      const scoped = firstResponse.startsWith('claims') || (firstResponse === 'unscoped' && checks > 1);
+      const includesHandoff = firstResponse !== 'claims-without-handoff';
+      return resolveAnswer({
+        kind: 'findings',
+        findings: [{
+          item: 1, text: statements.filter((_, i) => includesHandoff || i !== 1).join(' '),
+          evidence: pages.map(({ text }, i) => ({ source: 'W' + (i + 1), quote: text, ...(scoped && { claim: statements[i] }) }))
+            .filter((_, i) => includesHandoff || i !== 1).reverse(),
+        }],
+      }, input);
+    }, 'fixed', undefined, async () => pages);
+    const turn = (await s.turns()).at(-1);
+    assert.equal(checks, firstResponse.startsWith('claims') ? 1 : 2);
+    if (firstResponse === 'still-unsupported') {
+      assert.doesNotMatch(turn.answer, /within 24 hours|forwarded/);
+      assert.deepEqual(turn.sources, []);
+    } else {
+      const text = statements[0] + ' ' + statements[2];
+      assert.equal(turn.answer, text);
+      assert.deepEqual(turn.sources, [
+        { title: pages[0].title, url: pages[0].url, offsets: [statements[0].length] },
+        { title: pages[2].title, url: pages[2].url, offsets: [text.length] },
+      ]);
+    }
+  }
+});
+
+test('E10: 英語で何日早いかを聞いた場合や旧形式の計画でも登録サイトと照合する', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/payment-policy';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const local = 'Our payment is due on the 20th.';
+  const policy = 'The public deadline is the 25th.';
+  const result = 'Our payment is due five days earlier.';
+  for (const [question, selection, shouldRead] of [
+    ['How many days earlier is our payment due than the public policy?', ['R1'], true],
+    ['Compare our payment deadline with the public policy.', undefined, true],
+    ['Compare our payment deadline with the public policy.', [], false],
+    ['Compare the payment deadlines in our two internal guides.', [], false],
+  ] as const) {
+    const calls: string[] = [];
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        calls.push('review');
+        return { kind: 'coverage', missing: input.reviewComparison.some(row => row.text === result) ? [] : [question] };
+      }
+      if (input.checkItems) return { kind: 'findings', findings: [{ item: input.checkItems[0].item, text: result,
+        evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: policy }] }] };
+      return { kind: 'research', ...(selection && { sites: selection }),
+        items: [{ label: 'Local deadline' }],
+        findings: [{ item: 1, text: local, evidence: [{ source: 'S1', quote: '翌月20日' }] }],
+      };
+    }, 'fixed', async (_job, _token, site) => {
+      assert.equal(site.url, url);
+      calls.push('read');
+      return { url, title: 'Public deadline', text: policy, retrievedAt: new Date().toISOString() };
+    });
+    const turn = (await s.adminTurns()).at(-1);
+    if (shouldRead) {
+      assert.ok(calls.includes('read'), question);
+      assert.ok(calls.includes('review'), question);
+      assert.match(turn.answer, /five days earlier/, question);
+      assert.equal(turn.sources.length, 2);
+    } else {
+      assert.deepEqual(calls, []);
+      if (question.includes('public policy')) {
+        assert.ok(turn.answer.startsWith(local));
+        assert.match(turn.answer, /照合結果.*裏付けを確認できませんでした/);
+      } else assert.equal(turn.answer, local);
+      assert.equal(turn.sources.length, 1);
+    }
+  }
+});
+
+test('E10: 照合結果を確認できなくても、項目名が原質問と一致する場合に社内資料の根拠を残す', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const url = 'https://help.example.test/payment-policy';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const question = 'Compare our payment deadline with the public policy.';
+  const local = 'Our deadline is the 20th.';
+  for (const label of [question, 'Local deadline']) {
+    let reads = 0;
+    await answerJob(await s.post(question), s.rpc, async (_, input) => resolveAnswer(
+      input.reviewComparison ? { kind: 'coverage', missing: [question] }
+        : input.checkItems ? { kind: 'findings', findings: [] }
+        : { kind: 'research', sites: ['R1'], items: [{ label }],
+          findings: [{ item: 1, text: local, evidence: [{ source: 'S1', quote: '翌月20日' }] }] }, input), 'fixed', async () => {
+      reads++;
+      throw new Error('fixture_public_page_unavailable');
+    });
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(reads, 1);
+    assert.ok(turn.answer.startsWith(local), turn.answer);
+    assert.match(turn.answer, /could not verify.*public policy/);
+    assert.equal(turn.sources.length, 1);
+    assert.equal(turn.sources[0].title, '青波便の支払方法');
+  }
+});
+
+test('E10: 未確認の比較結果を外して各資料で裏付けた事実と対応する出典を残す', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const url = 'https://help.example.test/public-policy';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const question = 'Compare our payment terms with the public policy.';
+  const internal = 'Our deadline is the 20th.';
+  const external = 'The official deadline is the 25th.';
+  const unsupported = 'Our deadline is five days earlier than the public deadline.';
+  const wrongDate = 'Payment opens on the 27th.';
+  for (const [lookup, comparisonInPlan] of [['unavailable', false], ['priority', true], ['unavailable', true], ['search', true]] as const) {
+    const canReadPage = lookup !== 'unavailable';
+    let reviewed = false;
+    const fromInternal = { source: 'S1', quote: '翌月20日' };
+    const speculativeClaims = [internal, unsupported, wrongDate];
+    const leading = { item: 1, text: speculativeClaims.join(' '), evidence: speculativeClaims.map(claim => ({ ...fromInternal, claim })) };
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        reviewed = true;
+        return { kind: 'coverage', missing: [question] };
+      }
+      if (input.checkItems) return { kind: 'findings', findings: input.pages?.length && !reviewed
+        ? [{ item: 1, text: [internal, unsupported, external].join(' '), evidence: [
+          { ...fromInternal, claim: internal }, { ...fromInternal, claim: unsupported },
+          { source: 'W1', quote: external, claim: external },
+        ] }]
+        : [] };
+      return { kind: 'research', sites: lookup === 'search' ? [] : ['R1'], terms: ['policy'],
+        items: [{ label: question, ...(comparisonInPlan && { compareSources: true }) }],
+        findings: canReadPage ? [] : [leading] };
+    }, 'fixed', async () => {
+      if (lookup !== 'priority') throw new Error('fixture_public_page_unavailable');
+      return { url, title: 'Published payment policy', text: external, retrievedAt: new Date().toISOString() };
+    }, lookup === 'search' ? async () => [{ url, foundUrl: url, title: 'Published payment policy', text: external,
+      evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }] : undefined);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.status, 'answered');
+    assert.ok(turn.answer.startsWith(internal), turn.answer);
+    assert.equal(turn.answer.includes(external), canReadPage);
+    assert.doesNotMatch(turn.answer, /five days|27th/);
+    assert.match(turn.answer, /could not verify.*public policy/);
+    assert.equal(turn.sources.length, canReadPage ? 2 : 1);
+    if (lookup === 'search') {
+      const visitorTurn = (await s.turns()).at(-1);
+      assert.deepEqual(visitorTurn.sources, [{ url, title: 'Published payment policy',
+        offsets: [visitorTurn.answer.indexOf(external) + external.length] }]);
+    }
+  }
+});
+
+test('E10: 外部参照先のないボットでも通常回答に公開情報との照合の不足を示す', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const local = 'Our deadline is the 20th.';
+  for (const [question, needsComparison] of [
+    ['Compare our payment deadline with the public policy.', true],
+    ['Our payment deadline vs. the public policy', true],
+    ['Compare our payment deadline\nwith the public policy.', true],
+    ['Compare our refund deadline with the public refund policy.', true],
+    ['Compare our payment terms with the payment processor’s published cancellation terms.', true],
+    ['Compare the internal deadlines with our official help center.', true],
+    ['社内の支払期限を公開されている返金規約と照合してください。', true],
+    ['Compare the deadlines in our two internal guides.', false],
+    ['Compare our standard and express guides; separately, does the public policy permit electronic invoices?', false],
+    ['Compare the refund and payment deadlines listed in our published policy.', false],
+    ['Compare the two deadlines in our own official refund policy.', false],
+    ['当社が公開している規約に記載の支払期限と返金期限を比較してください。', false],
+    ['When is the payment deadline?', false],
+  ] as const) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      assert.equal(input.referenceSites?.length ?? 0, 0);
+      return resolveAnswer({ kind: 'answer', text: local, cited: ['S1'], evidence: [{ source: 'S1', quote: '翌月20日' }] }, input);
+    }, 'fixed', async () => { throw new Error('unexpected_public_page_read'); });
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.startsWith(local), question);
+    if (needsComparison) assert.match(turn.answer, /could not verify the comparison with public information/);
+    else assert.equal(turn.answer, local);
+    assert.equal(turn.sources.length, 1);
+  }
+});
+
+test('E10: 個別確認が必要な項目があっても、別の項目は登録サイトと照合する', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const url = 'https://help.example.test/payment-policy';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const local = 'Our payment is due on the 20th.';
+  const policy = 'The public deadline is the 25th.';
+  const difference = 'Our deadline is five days earlier than the published deadline.';
+  const question = 'Compare our payment deadline with the public policy. What is my account contact number?';
+  let reads = 0;
+  for (const scoped of [false, true]) {
+    const stages: string[] = [];
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        stages.push('review');
+        if (input.reviewComparison.some(item => item.text === difference)) return { kind: 'coverage', missing: [] };
+        return { kind: 'coverage', missing: ['Compare our payment deadline with the public policy'], ...(reads > 0 && {
+          findings: [{ item: 1, text: difference,
+            evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: policy }] }],
+        }) };
+      }
+      if (input.checkItems) {
+        stages.push('check ' + input.checkItems.map(item => item.item).join(','));
+        if (input.checkItems.some(item => item.item === 2))
+          return { kind: 'handoff', ...(scoped && { item: 2 }), text: 'The account contact number needs individual review.' };
+        return { kind: 'findings', findings: [] };
+      }
+      stages.push('plan');
+      return { kind: 'research', sites: ['R1'], items: [{ label: 'Local deadline' }, { label: 'Contact number' }],
+        findings: [{ item: 1, text: local, evidence: [{ source: 'S1', quote: '翌月20日' }] }] };
+    }, 'fixed', async (_job, _token, site) => {
+      assert.equal(site.url, url);
+      reads++;
+      return { url, title: 'Public deadline', text: policy, retrievedAt: new Date().toISOString() };
+    });
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(reads, scoped ? 1 : 0, JSON.stringify({ stages, answer: turn.answer }));
+    assert.equal(stages.filter(stage => stage === 'check 2').length, 1);
+    assert.match(turn.answer, /contact number needs individual review/);
+    assert.equal(turn.sources.length, scoped ? 2 : 1);
+    assert.equal(turn.answer.includes(difference), scoped);
+  }
+});
+
+test('E10: 比較依頼の回答案が公開規定の値だけでも、不足を見つけて双方の出典で補う', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/policy';
+  for (const repairDuringReview of [true, false]) {
+    const job = await s.post('Compare our payment deadline with the public policy and tell me the difference.');
+    const calls: string[] = [];
+    const repair = {
+      text: 'The published deadline is 5 days later.',
+      evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: '25th' }],
+    };
+    await answerJob(job, s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        calls.push('review');
+        if (input.reviewComparison.some(row => row.text === repair.text)) {
+          assert.deepEqual(input.reviewComparison.map(row => row.cited), [['W1'], ['S1', 'W1']]);
+          return { kind: 'coverage', missing: [] };
+        }
+        assert.deepEqual(input.reviewComparison.map(row => row.cited), [['W1']]);
+        return { kind: 'coverage', missing: ['difference'], findings: repairDuringReview ? [{ item: 1, ...repair }] : [] };
+      }
+      if (input.checkItems?.some(item => item.compareSources)) {
+        calls.push('check');
+        assert.deepEqual(input.checkItems, [{ item: 2, label: 'difference', compareSources: true }]);
+        return { kind: 'findings', findings: [{ item: 2, ...repair }] };
+      }
+      return resolveAnswer(input.checkItems ? {
+        kind: 'findings', findings: [{
+          item: 1, text: 'The public policy sets the deadline on the 25th.',
+          evidence: [{ source: 'W1', quote: '25th' }],
+        }],
+      } : {
+        kind: 'research', items: [{ label: 'Public deadline', terms: ['policy'] }],
+      }, input);
+    }, 'fixed', undefined, async () => [{
+      url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: '25th', retrievedAt: new Date().toISOString(),
+    }]);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.deepEqual(calls, repairDuringReview ? ['review'] : ['review', 'check', 'review']);
+    assert.match(turn.answer, /5 days later/);
+    assert.equal(turn.sources.length, 2);
+  }
+});
+
+test('E10: 両方の出典を使った比較案でも原質問の差分がないときは補う', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/both-deadlines';
+  let reviewed = false;
+  const evidence = [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: '25th' }];
+  const deadlines = ['Our deadline is the 20th.', 'The public policy says the 25th.'];
+  const conclusion = 'The public deadline is five days later.';
+  await answerJob(await s.post('Compare our payment deadline with the public policy and tell me the difference.'), s.rpc,
+    async (_, input) => {
+      if (input.reviewComparison) {
+        reviewed = true;
+        if (input.reviewComparison.some(row => row.text === conclusion)) return { kind: 'coverage', missing: [] };
+        assert.deepEqual(input.reviewComparison.map(row => row.cited), [['S1', 'W1']]);
+        return { kind: 'coverage', missing: ['difference'] };
+      }
+      if (reviewed && input.checkItems) return { kind: 'findings', findings: [{ item: 2, text: conclusion, evidence }] };
+      return resolveAnswer(input.checkItems ? { kind: 'findings', findings: [{
+        item: 1, text: deadlines.join(' '), evidence: evidence.map((ref, i) => ({ ...ref, claim: deadlines[i] })),
+      }] } : { kind: 'research', items: [{ label: 'Deadline comparison', terms: ['policy'], compareSources: true }] }, input);
+    }, 'fixed', undefined, async () => [{
+      url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: 'Payment is due on the 25th.', retrievedAt: new Date().toISOString(),
+    }]);
+  assert.ok(reviewed);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(conclusion));
+  assert.equal(turn.sources.length, 2);
+});
+
+test('E10: 別の質問が未確認でも、比較の差分を双方の出典で補う', async () => {
+  const s = await setup();
+  await s.call('/admin/bots/' + s.botId + '/chat-settings', actor, { expectedVersion: 1, answerLanguage: 'en' });
+  const url = 'https://help.example.test/policy';
+  const evidence = [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: '25th' }];
+  const deadlines = ['Our deadline is the 20th.', 'The public policy says the 25th.'];
+  const difference = 'The published deadline is five days later.';
+  const question = 'Compare our payment deadline with the public policy and tell me the difference. What is the support phone number?';
+  for (const [repairDuringReview, phoneVerified] of [[true, false], [false, false], [false, true]]) {
+    const calls: string[] = [];
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        calls.push('review');
+        if (input.reviewComparison.some(row => row.text === difference)) {
+          assert.deepEqual(input.reviewComparison.map(row => row.cited), [['S1', 'W1'], phoneVerified ? ['W1'] : [], ['S1', 'W1']]);
+          return { kind: 'coverage', missing: [] };
+        }
+        assert.deepEqual(input.reviewComparison.map(row => row.cited), [['S1', 'W1'], phoneVerified ? ['W1'] : []]);
+        return { kind: 'coverage', missing: ['difference'],
+          findings: repairDuringReview ? [{ item: 1, text: difference, evidence }] : [] };
+      }
+      if (input.checkItems?.some(item => item.item === 3)) {
+        calls.push('check');
+        assert.deepEqual(input.checkItems, [{ item: 3, label: 'difference', compareSources: true }]);
+        return { kind: 'findings', findings: [{ item: 3, text: difference, evidence }] };
+      }
+      if (input.checkItems) return { kind: 'findings', findings: input.checkItems.some(item => item.item === 1)
+        ? [{ item: 1, text: deadlines.join(' '), evidence: evidence.map((ref, i) => ({ ...ref, claim: deadlines[i] })) },
+          ...(phoneVerified ? [{ item: 2, text: 'Call 555-0100 for support.', evidence: [{ source: 'W1', quote: '555-0100' }] }] : [])]
+        : [] };
+      return resolveAnswer({ kind: 'research', items: [
+        { label: 'Payment deadlines', terms: ['policy'], compareSources: true },
+        { label: 'Support phone number', terms: ['phone'] },
+      ] }, input);
+    }, 'fixed', undefined, async () => [{
+      url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: 'Payment is due on the 25th. Call 555-0100 for support.',
+      retrievedAt: new Date().toISOString(),
+    }]);
+    assert.deepEqual(calls, repairDuringReview ? ['review'] : ['review', 'check', 'review']);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.includes(difference));
+    if (phoneVerified) assert.match(turn.answer, /Call 555-0100 for support/);
+    else assert.match(turn.answer, /could not verify “Support phone number”/);
+    assert.equal(turn.sources.length, 2);
+  }
+});
+
+test('E10: 別の質問の検索が空でも、点検で補った比較を検索する', async () => {
+  const s = await setup();
+  const question = 'Compare our payment deadline with the public policy and tell me the difference. What is the support phone number?';
+  const localDeadline = 'Our deadline is the 20th.';
+  const difference = 'The public deadline is five days later.';
+  const url = 'https://help.example.test/payment-policy';
+  const searched: string[][] = [];
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    if (input.reviewComparison) {
+      const draft = input.reviewComparison.map(row => row.text);
+      if (draft.includes(difference)) {
+        assert.deepEqual(draft, [localDeadline, '', difference]);
+        return { kind: 'coverage', missing: [] };
+      }
+      assert.deepEqual(draft, [localDeadline, '']);
+      return { kind: 'coverage', missing: ['difference'] };
+    }
+    if (input.checkItems) return { kind: 'findings', findings: input.checkItems.some(item => item.item === 3)
+      ? [{ item: 3, text: difference, evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: '25th' }] }] : [] };
+    return { kind: 'research', terms: ['policy'], items: [
+      { label: 'Payment deadline' }, { label: 'Support phone number', terms: ['phone'] },
+    ], findings: [{ item: 1, text: localDeadline, evidence: [{ source: 'S1', quote: '翌月20日' }] }] };
+  }, 'fixed', undefined, async (_job, _token, _terms, _start, _deadline, _goal, targets) => {
+    searched.push(...targets ?? []);
+    return targets?.some(words => words.includes('policy'))
+      ? [{ url, foundUrl: url, title: 'Payment policy', evidenceKind: 'page_body', text: '25th', retrievedAt: new Date().toISOString() }] : [];
+  });
+  assert.ok(searched.some(words => words.includes('policy')));
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(difference));
+  assert.equal(turn.sources.length, 2);
+});
+
+test('E10: 前の点検で空だった比較項目が最後の検索で埋まったら差分を点検する', async () => {
+  const s = await setup();
+  const question = 'How many days apart are our payment deadline and the public policy, and what is the support phone number?';
+  const comparisonQuestion = 'How many days apart are our payment deadline and the public policy';
+  const deadlines = ['Our deadline is the 20th.', 'The public policy sets the 25th.'];
+  const difference = 'Our deadline is five days earlier.';
+  const phone = 'Call 555-0100 for support.';
+  const reviews: string[][] = [];
+  const searches: string[][][] = [];
+  const page = (path: string, text: string) => {
+    const url = 'https://help.example.test/' + path;
+    return { url, foundUrl: url, title: path, evidenceKind: 'page_body' as const, text, retrievedAt: new Date().toISOString() };
+  };
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    const evidence = [{ source: 'S1', quote: '翌月20日' }, { source: 'W2', quote: 'the 25th' }];
+    if (input.reviewComparison) {
+      const draft = input.reviewComparison.map(row => row.text);
+      reviews.push(draft);
+      if (!draft[0]) return { kind: 'coverage', missing: [] };
+      return { kind: 'coverage', missing: [comparisonQuestion],
+        findings: [{ item: 1, text: difference, evidence }] };
+    }
+    if (!input.checkItems) return { kind: 'research', items: [
+      { label: 'Deadline comparison', terms: ['policy'], compareSources: true },
+      { label: 'Support phone number', terms: ['phone'] },
+    ] };
+    return { kind: 'findings', findings: input.pages!.length === 1
+      ? [{ item: 2, text: phone, evidence: [{ source: 'W1', quote: '555-0100' }] }]
+      : [{ item: 1, text: deadlines.join(' '), evidence: evidence.map((ref, i) => ({ ...ref, claim: deadlines[i] })) }] };
+  }, 'fixed', undefined, async (_job, _token, _terms, _start, _deadline, _goal, targets) => {
+    searches.push(targets ?? []);
+    return searches.length === 1 ? [page('Support', phone)] : [page('Policy', deadlines[1])];
+  });
+  assert.equal(searches.length, 2);
+  assert.deepEqual(reviews, [['', phone], [deadlines.join(' '), phone]]);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(difference));
+  assert.ok(turn.answer.includes(phone));
+  assert.equal(turn.sources.length, 3);
+});
+
+test('E10: 取得済みページでの再照合が値の再掲だけなら、確定前の点検で差分を補うか未確認に戻す', async () => {
+  const s = await setup();
+  const question = 'Compare our payment deadline with the public policy and tell me the difference.';
+  const text = 'Our deadline is the 20th. The public deadline is the 25th.';
+  const conclusion = 'Our deadline is five days earlier.';
+  const url = 'https://help.example.test/billing';
+  const evidence = [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: 'the 25th' }];
+  const deadlines = ['Our deadline is the 20th.', 'The public deadline is the 25th.'];
+  for (const canComplete of [true, false]) {
+    let reviews = 0;
+    let reassessments = 0;
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        reviews++;
+        const draft = input.reviewComparison.map(row => row.text);
+        assert.deepEqual(draft, reviews === 1 ? [text] : [text, text]);
+        return { kind: 'coverage', missing: [reviews === 1 ? 'difference' : 'tell me the difference'], findings: (reviews > 1 && canComplete)
+          ? [{ item: 1, text: conclusion, evidence }] : [] };
+      }
+      if (input.checkItems) {
+        const item = input.checkItems[0].item;
+        if (item === 2) reassessments++;
+        return { kind: 'findings', findings: [{ item, text, evidence: evidence.map((ref, i) => ({ ...ref, claim: deadlines[i] })) }] };
+      }
+      return { kind: 'research', items: [{ label: 'Deadlines', terms: ['policy'], compareSources: true }] };
+    }, 'fixed', undefined, async () => [{
+      url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: deadlines[1], retrievedAt: new Date().toISOString(),
+    }]);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(reviews, 2);
+    assert.equal(reassessments, 1);
+    assert.equal(turn.answer.split(text).length, 2);
+    if (canComplete) assert.ok(turn.answer.includes(conclusion));
+    else {
+      assert.doesNotMatch(turn.answer, /five days/);
+      assert.match(turn.answer, /difference/);
+    }
+  }
+});
+
+test('E10: 一つの比較依頼が二つの差分に分かれても、確認できた差分を残す', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const title = 'Fees';
+  const internal = 'Our shipping fee is $20.';
+  const external = 'The public shipping fee is $25.';
+  assert.equal((await s.call(s.documents, actor, { title, text: internal, publish: true })).status, 201);
+  const question = 'Compare our fees with the public policy. What is the difference in shipping fees and the difference in annual fees?';
+  const difference = 'Our shipping fee is $5 lower.';
+  const url = 'https://help.example.test/fees';
+  let reviews = 0;
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    const internalId = 'S' + (input.sources.findIndex(source => source.title === title) + 1);
+    const evidence = [{ source: internalId, quote: internal }, { source: 'W1', quote: external }];
+    if (input.reviewComparison) {
+      if (++reviews === 1) return { kind: 'coverage', missing: ['difference'] };
+      return { kind: 'coverage', missing: ['difference in shipping fees', 'difference in annual fees'],
+        findings: [{ item: 1, text: difference, evidence }] };
+    }
+    if (!input.checkItems) return { kind: 'research', items: [{ label: 'Fees', terms: ['policy'], compareSources: true }] };
+    return { kind: 'findings', findings: input.checkItems.filter(item => item.label !== 'difference in annual fees')
+      .map(({ item }) => ({ item, text: internal + ' ' + external,
+        evidence: evidence.map(ref => ({ ...ref, claim: ref.quote })) })) };
+  }, 'fixed', undefined, async () => [{
+    url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: external, retrievedAt: new Date().toISOString(),
+  }]);
+  assert.equal(reviews, 2);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(difference));
+  assert.match(turn.answer, /could not verify “difference in annual fees”/);
+  assert.doesNotMatch(turn.answer, /could not verify “difference in shipping fees”/);
+  assert.equal(turn.sources.length, 2);
+});
+
+test('E10: 期限直前や再照合の確認質問に不備がある場合も、確認済みの値と不足を返す', async t => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const question = 'Compare our payment deadline with the public policy and tell me the difference.';
+  const values = ['Our deadline is the 20th.', 'The public deadline is the 25th.'];
+  const url = 'https://help.example.test/payment-policy';
+  const now = Date.now;
+  let nearDeadline: number | undefined;
+  t.mock.method(Date, 'now', () => nearDeadline ?? now());
+  const rpc: Rpc = (name, args, budget) => {
+    // Advance only the worker's clock during review. The database retains its real lease clock.
+    if (name === 'cs_complete') nearDeadline = undefined;
+    return s.rpc(name, args, budget);
+  };
+  for (const failure of ['deadline', 'malformed clarification']) {
+    let reviews = 0;
+    try {
+      await answerJob(await s.post(question), rpc, async (_, input, _start, deadline) => {
+        if (input.reviewComparison) {
+          reviews++;
+          return { kind: 'coverage', missing: ['difference'] };
+        }
+        if (!input.checkItems) return { kind: 'research', items: [{ label: 'Deadlines', terms: ['policy'], compareSources: true }] };
+        if (input.checkItems.some(item => item.label === 'difference')) return { kind: 'clarify', text: '' };
+        if (failure === 'deadline') nearDeadline = deadline! - 1500;
+        return { kind: 'findings', findings: [{ item: 1, text: values.join(' '), evidence: [
+          { source: 'S1', quote: '翌月20日', claim: values[0] }, { source: 'W1', quote: 'the 25th', claim: values[1] },
+        ] }] };
+      }, 'fixed', undefined, async () => [{
+        url, foundUrl: url, title: 'Public policy', evidenceKind: 'page_body', text: values[1], retrievedAt: new Date().toISOString(),
+      }]);
+    } finally {
+      nearDeadline = undefined;
+    }
+    assert.equal(reviews, failure === 'deadline' ? 0 : 1);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.status, 'answered', failure);
+    assert.ok(turn.answer.includes(values.join(' ')), failure);
+    assert.match(turn.answer, /could not verify .*?(?:comparison|difference)/, failure);
+    assert.equal(turn.sources.length, 2, failure);
+  }
+});
+
+test('E10: 点検できない初回案は差分を外し、確認できた双方の値と出典を残す', async t => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const question = 'Compare our payment deadline with the public policy and tell me the difference.';
+  const [internal, external] = ['Our deadline is the 20th.', 'The public deadline is the 25th.'];
+  const wrong = 'Our deadline is four days earlier than the public deadline.';
+  const correct = 'Our deadline is five days earlier than the public deadline.';
+  const url = 'https://help.example.test/payment-policy';
+  const refs = [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: external }];
+  const now = Date.now;
+  let nearDeadline: number | undefined;
+  t.mock.method(Date, 'now', () => nearDeadline ?? now());
+  const rpc: Rpc = (name, args, budget) => {
+    if (name === 'cs_complete') nearDeadline = undefined;
+    return s.rpc(name, args, budget);
+  };
+  for (const scenario of ['期限直前', '無効な点検応答', '別のラベルで未確認', '点検で修正']) {
+    try {
+      await answerJob(await s.post(question), rpc, async (_, input, _start, deadline) => {
+        if (input.reviewComparison) {
+          if (scenario === '無効な点検応答') return { kind: 'clarify', text: '' };
+          return { kind: 'coverage', missing: ['the difference'], findings: scenario === '点検で修正'
+            ? [{ item: 1, text: correct, evidence: refs }] : [] };
+        }
+        if (!input.checkItems) return { kind: 'research', items: [{ label: 'Deadline comparison', terms: ['policy'], compareSources: true }] };
+        if (!input.pages?.length || !input.checkItems.some(item => item.item === 1))
+          return { kind: 'findings', findings: [] };
+        if (scenario === '期限直前') nearDeadline = deadline! - 1500;
+        return { kind: 'findings', findings: [{ item: 1, text: [internal, external, wrong].join(' '),
+          evidence: [{ ...refs[0], claim: internal }, { ...refs[1], claim: external }, ...refs.map(ref => ({ ...ref, claim: wrong }))] }] };
+      }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy',
+        evidenceKind: 'page_body', text: external, retrievedAt: new Date().toISOString() }]);
+    } finally {
+      nearDeadline = undefined;
+    }
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.includes(internal) && turn.answer.includes(external), scenario);
+    assert.ok(!turn.answer.includes(wrong), scenario);
+    if (scenario === '点検で修正') assert.ok(turn.answer.includes(correct), scenario);
+    else assert.match(turn.answer, /could not verify .*?(?:comparison|difference)/, scenario);
+    assert.equal(turn.sources.length, 2, scenario);
+    const visitor = (await s.turns()).at(-1);
+    assert.ok(visitor.sources[0].offsets.includes(visitor.answer.indexOf(external) + external.length), scenario);
+  }
+});
+
+test('E10: 公開出典を取得できない通常回答と調査回答から、比較の結論だけを除く', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const question = 'How many days earlier is our deadline than the public policy?';
+  const local = 'Our deadline is the 20th.';
+  const unverified = 'Our deadline comes four days before the public deadline.';
+  const fact = { source: 'S1', quote: '翌月20日', claim: local };
+  for (const mode of ['direct', 'direct with both cited', 'research']) {
+    const evidence = mode === 'direct' ? [fact] : [fact, { ...fact, claim: unverified }];
+    const text = local + ' ' + unverified;
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (mode !== 'research') return { kind: 'answer', text, evidence, cited: [input.sources[0].id] };
+      if (input.checkItems) return { kind: 'findings', findings: [] };
+      return { kind: 'research', items: [{ label: 'Deadline difference', compareSources: true }],
+        findings: [{ item: 1, text, evidence }] };
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.startsWith(local), mode);
+    assert.doesNotMatch(turn.answer, /four days/, mode);
+    assert.match(turn.answer, /could not verify/, mode);
+    assert.equal(turn.sources.length, 1, mode);
+  }
+});
+
+test('E10: 比較指定がない短い差分も、点検が未確認にした場合は表示しない', async () => {
+  const s = await setup();
+  const question = '社内の支払期限を公開規定と照合し、差が何日か教えてください。';
+  const url = 'https://help.example.test/billing';
+  const policy = '支払期限は翌月25日です。';
+  const wrong = '差は4日です。';
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    if (input.reviewComparison) return { kind: 'coverage', missing: ['差が何日か'] };
+    if (!input.checkItems) return { kind: 'research', items: [{ label: '支払期限の差', terms: ['公開規定'] }] };
+    return { kind: 'findings', findings: input.pages?.length && input.checkItems.some(i => i.item === 1) ?
+      [{ item: 1, text: wrong, evidence: [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: policy }] }] : [] };
+  }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: '公開規定',
+    evidenceKind: 'page_body', text: policy, retrievedAt: new Date().toISOString() }]);
+  assert.ok(!(await s.adminTurns()).at(-1).answer.includes(wrong));
+});
+
+test('E10: 点検は元の項目番号で対応付け、他の差分を保ち、値だけの補足を未確認にする', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const deadlineGap = 'how many days earlier the deadline is';
+  const feeGap = 'which late fee is higher';
+  const question = 'Compare our payment rules with the public policy. Tell me ' + deadlineGap + ' and ' + feeGap + '.';
+  const url = 'https://help.example.test/payment-policy';
+  const internal = 'Our deadline is the 20th.';
+  const external = 'The public deadline is the 25th.';
+  const right = 'Our deadline is five days earlier than the public deadline.';
+  const wrong = 'Our deadline is four days earlier than the public deadline.';
+  const refs = [{ source: 'S1', quote: '翌月20日' }, { source: 'W1', quote: external }];
+  for (const scenario of ['other gap', 'new label', 'legacy label', 'values only']) {
+    let checkedAgain = false;
+    let reviewed = false;
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (input.reviewComparison) {
+        assert.equal(input.reviewComparison[0].item, 1);
+        reviewed = true;
+        const missing = scenario === 'other gap' ? [{ span: feeGap, item: 2 }]
+          : scenario === 'legacy label' ? [deadlineGap] : [{ span: deadlineGap, item: 1 }];
+        const findings = scenario === 'other gap' ? []
+          : [{ item: 1, text: scenario === 'values only' ? 'Our deadline is the 20th and the public deadline is the 25th.' : right,
+            evidence: refs }];
+        return { kind: 'coverage', missing, findings };
+      }
+      if (!input.checkItems) return { kind: 'research', items: [
+        { label: 'Deadline difference', terms: ['policy'], compareSources: true },
+        ...(scenario === 'other gap' ? [{ label: 'Late fees', terms: ['fee'], compareSources: true }] : []),
+      ] };
+      if (reviewed) {
+        checkedAgain = true;
+        return { kind: 'findings', findings: [] };
+      }
+      const value = scenario === 'other gap' ? right : wrong;
+      return { kind: 'findings', findings: [{ item: 1, text: internal + ' ' + external + ' ' + value,
+        evidence: [{ ...refs[0], claim: internal }, { ...refs[1], claim: external }, ...refs.map(ref => ({ ...ref, claim: value }))] }] };
+    }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy',
+      evidenceKind: 'page_body', text: external, retrievedAt: new Date().toISOString() }]);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.doesNotMatch(turn.answer, /four days|could not verify “Deadline difference”/, scenario);
+    assert.equal(turn.answer.includes(right), scenario !== 'values only', scenario);
+    if (scenario === 'values only') {
+      assert.equal(checkedAgain, true);
+      assert.match(turn.answer, /could not verify “how many days earlier the deadline is”/);
+    }
+    if (scenario === 'other gap') assert.match(turn.answer, /could not verify “which late fee is higher”/);
+    assert.equal(turn.sources.length, 2, scenario);
+  }
+});
+
+test('E10: 社内資料同士の比較は公開出典なしで点検して補える', async () => {
+  const s = await setup();
+  const title = 'Consulting guide';
+  const consulting = 'Consulting invoices are due on the 25th.';
+  assert.equal((await s.call(s.documents, actor, { title, text: consulting, publish: true })).status, 201);
+  const span = 'How many days earlier is the shipping invoice due';
+  const answer = 'Shipping invoices are due five days earlier than consulting invoices.';
+  await answerJob(await s.post('Compare the deadlines in our two internal guides. ' + span + '?'), s.rpc, async (_, input) => {
+    const id = 'S' + (input.sources.findIndex(src => src.title === title) + 1);
+    const billing = 'S' + (input.sources.findIndex(src => src.text.includes('翌月20日')) + 1);
+    const evidence = [{ source: billing, quote: '翌月20日' }, { source: id, quote: consulting }];
+    if (input.reviewComparison) return { kind: 'coverage', missing: [{ span }],
+      findings: [{ item: 1, text: answer, evidence }] };
+    assert.equal(input.checkItems, undefined);
+    return { kind: 'research', items: [{ label: 'Shipping deadline' }, { label: 'Consulting deadline' }], findings: [
+      { item: 1, text: 'Shipping invoices are due on the 20th.', evidence: [evidence[0]] },
+      { item: 2, text: consulting, evidence: [evidence[1]] },
+    ] };
+  }, 'fixed');
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(answer));
+  assert.equal(turn.sources.length, 2);
+  assert.ok(turn.sources.every((source: { kind: string }) => source.kind !== 'web'));
+});
+
+test('E10: 社内比較の初回案と訂正案で両方の根拠を求める', async () => {
+  const s = await setup();
+  const consulting = 'Consulting invoices are due on the 30th.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Consulting', text: consulting, publish: true })).status, 201);
+  const question = 'Compare the payment deadlines in our shipping and consulting guides.';
+  const wrong = 'Shipping invoices are due five days earlier than consulting invoices.';
+  const right = 'Shipping invoices are due ten days earlier than consulting invoices.';
+  for (const mode of ['draft', 'repair', 'both']) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      const shipping = { source: 'S' + (input.sources.findIndex(src => src.text.includes('翌月20日')) + 1), quote: '翌月20日' };
+      const other = { source: 'S' + (input.sources.findIndex(src => src.text.includes(consulting)) + 1), quote: consulting };
+      const incomplete = { item: 1, text: wrong, evidence: mode === 'draft' ? [shipping] : [shipping, shipping] };
+      if (input.reviewComparison) return mode === 'draft' ? { kind: 'coverage', missing: [] } :
+        { kind: 'coverage', missing: [{ span: question, item: 1 }],
+          findings: [mode === 'both' ? { item: 1, text: right, evidence: [shipping, other] } : incomplete] };
+      if (input.checkItems) return { kind: 'findings', findings: [incomplete] };
+      return { kind: 'research', items: [{ label: question, compareDocuments: true }],
+        findings: [mode === 'draft' ? incomplete : { item: 1, text: 'Shipping invoices are due on the 20th.', evidence: [shipping] }] };
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(!turn.answer.includes(wrong), mode);
+    assert.equal(turn.answer.includes(right), mode === 'both', mode);
+    if (mode === 'both') assert.equal(turn.sources.length, 2);
+  }
+});
+
+for (const direct of [true, false]) {
+  test('E10: ' + (direct ? '通常回答' : '調査回答') + 'で二つのガイドの比較には別々の資料を必要とする', async () => {
+    const s = await setup();
+    const shipping = 'Shipping invoices are due on the 20th.';
+    const frequency = 'Shipping invoices are calculated monthly.';
+    const consulting = 'Consulting invoices are due on the 30th.';
+    const question = 'Compare the deadlines in our shipping and consulting guides.';
+    const answer = 'Shipping invoices are due ten days earlier than consulting invoices.';
+    for (const [title, text] of [
+      ['Shipping', '# Shipping deadline\n' + shipping + '\n# Billing frequency\n' + frequency],
+      ['Consulting', consulting],
+    ]) assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    for (const second of [consulting, frequency, '', ...(direct ? ['no evidence'] : [])]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => {
+        const evidence = [shipping, second].filter(q => q && q !== 'no evidence').map(quote => ({
+          source: 'S' + (input.sources.findIndex(src => src.text.includes(quote)) + 1), quote,
+        }));
+        if (direct) return resolveAnswer({ kind: 'answer', text: answer, cited: evidence.map(ref => ref.source),
+          ...(second !== 'no evidence' && { evidence }) }, input);
+        const findings = [{ item: 1, text: answer, evidence }];
+        if (input.reviewComparison) return { kind: 'coverage', missing: [] };
+        if (input.checkItems) return { kind: 'findings', findings };
+        return { kind: 'research', items: [{ label: 'Deadline difference', compareDocuments: true }], findings };
+      }, 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer.includes(answer), second === consulting, second);
+      assert.equal(turn.sources.length, second === consulting ? 2 : 0, second);
+    }
+  });
+}
+
+function comparisonModel(direct: boolean, items: { label: string; claims: [string, string[]][]; compare?: boolean }[]): Generate {
+  return async (_, input) => {
+    if (input.reviewComparison) return { kind: 'coverage', missing: [] };
+    const findings = items.map(({ claims }, index) => ({
+      item: index + 1, text: claims.map(([claim]) => claim).join(' '),
+      evidence: claims.flatMap(([claim, quotes]) => quotes.map(quote => {
+        const source = input.sources.findIndex(src => src.text.includes(quote));
+        assert.ok(source >= 0, quote);
+        return { source: 'S' + (source + 1), quote, claim };
+      })),
+    }));
+    if (direct) {
+      const evidence = findings.flatMap(row => row.evidence);
+      return resolveAnswer({ kind: 'answer', text: findings.map(row => row.text).join(' '),
+        cited: [...new Set(evidence.map(ref => ref.source))], evidence }, input);
+    }
+    if (input.checkItems) return { kind: 'findings', findings };
+    return { kind: 'research', items: items.map(({ label, compare = true }) => ({ label, compareDocuments: compare })), findings };
+  };
+}
+
+test('E10: 単独質問を添えても比較の結論には指定された二つのガイドが必要', async () => {
+  const s = await setup();
+  const standard = 'The Standard account has a 1 GB storage limit.';
+  const old = 'The Express account has a 2 GB storage limit.';
+  const current = 'The Express account has a 4 GB storage limit.';
+  const oldPair = 'The Standard and Express account storage limits are 1 and 2 GB, respectively.';
+  for (const [title, text] of [['Standard guide', [standard, old, oldPair].join(' ')], ['Express guide', current]])
+    assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+  const compare = 'Compare the storage allowances for Standard and Express in their separate guides.';
+  const fact = 'What is the Express account storage limit?';
+  for (const valid of [false, true]) {
+    const difference = 'The Express account has a ' + (valid ? 3 : 1) + ' GB higher storage limit than the Standard account.';
+    await answerJob(await s.post(compare + ' ' + fact), s.rpc, comparisonModel(true, [
+      { label: compare, claims: [[difference, [standard, valid ? current : old]]] },
+      { label: fact, compare: false, claims: [[current, [current]]] },
+    ]), 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer.includes(difference), valid, turn.answer);
+    assert.ok(turn.answer.includes(current));
+    if (!valid) assert.deepEqual(turn.sources.map((src: { title: string }) => src.title), ['Express guide']);
+  }
+  await answerJob(await s.post(fact + ' ' + compare), s.rpc, comparisonModel(true, [
+    { label: fact, compare: false, claims: [[current, [current]]] },
+    { label: compare, claims: [[oldPair, [oldPair]]] },
+  ]), 'fixed');
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(current) && !turn.answer.includes(oldPair), turn.answer);
+  assert.deepEqual(turn.sources.map((src: { title: string }) => src.title), ['Express guide']);
+});
+
+for (const direct of [true, false]) {
+  const mode = direct ? '通常回答' : '調査回答';
+  test('E10: ' + mode + 'で数字付きのプラン名と日本語の対象にそれぞれの値を対応付ける', async () => {
+    const s = await setup();
+    for (const [question, a, b, correct, swapped] of [
+      ['Compare the storage allocations in our Tier 1 and Tier 2 guides.',
+        'Tier 1 includes 100 GB of storage.', 'Tier 2 includes 200 GB of storage.',
+        'Tier 1 and Tier 2 include 100 and 200 GB of storage, respectively.',
+        'Tier 1 and Tier 2 include 200 and 100 GB of storage, respectively.'],
+      ['Compare device limits in our Level 1 and Level 2 guides.',
+        'Level 1 supports 2 devices.', 'Level 2 supports 1 device.',
+        'Level 1 supports 2 devices while Level 2 supports 1 device.',
+        'Level 1 supports 1 device while Level 2 supports 2 devices.'],
+      ['Compare the device allowances in the Tier 1 and Tier 10 guides.',
+        'Tier 1 supports 4 devices.', 'Tier 10 supports 8 devices.',
+        'Tier 1 and Tier 10 support 4 and 8 devices, respectively.',
+        'Tier 1 and Tier 10 support 4 and 0 devices, respectively.'],
+      ['Compare the prices and device allowances in the Basic and Pro guides.',
+        'The Basic plan is $10 for 3 devices.', 'The Pro plan is $20 for 8 devices.',
+        'The Basic plan is $10 for 3 devices and the Pro plan is $20 for 8 devices.',
+        'The Basic plan is $999 for 3 devices and the Pro plan is $888 for 8 devices.'],
+      ['標準ガイドと速達ガイドの上限を比較してください。',
+        '標準プランの上限は10件です。', '速達プランの上限は20件です。',
+        '標準プランと速達プランの上限は、それぞれ10件と20件です。',
+        '標準プランと速達プランの上限は、それぞれ20件と10件です。'],
+    ]) {
+      for (const text of [a, b]) assert.equal((await s.call(s.documents, actor, { title: text, text, publish: true })).status, 201);
+      for (const claim of [swapped, correct]) {
+        await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+          { label: question, claims: [[claim, [b, a]]] },
+        ]), 'fixed');
+        const turn = (await s.adminTurns()).at(-1);
+        assert.equal(turn.answer.includes(claim), claim === correct, claim);
+        assert.equal(turn.sources.length, claim === correct ? 2 : 0);
+      }
+    }
+  });
+
+  test('E10: ' + mode + 'で台数・価格・課金期間とプラン名の数字を区別する', async () => {
+    const s = await setup();
+    for (const [question, a, b, cases] of [
+      ['Compare monthly prices in the Basic and Pro guides.',
+        'The Basic plan costs $19 a month.', 'The Pro plan costs $59 a month.', [
+          ['The Basic and Pro plans cost $19 and $59 per year, respectively.', false],
+          ['The Basic and Pro plans cost $19 and $59 per month, respectively.', true],
+          ['The Basic and Pro plans cost $19 per month and $59 per month, respectively.', true],
+          ['The Pro plan costs $400 more per month than Basic.', false],
+          ['The Pro plan costs $40 more per year than Basic.', false],
+          ['The Basic plan costs $40 more per month than Pro.', false],
+          ['The Pro plan costs $40 more per month than Basic.', true],
+          ['The Basic plan costs $40 less per month than Pro.', true],
+        ]],
+      ['Compare the prices and device allowances in the Basic and Pro guides.',
+        'The Basic plan is $10 for 3 devices.', 'The Pro plan is $20 for 8 devices.', [
+          ['The Basic plan is available for 3 devices at $10 and the Pro plan is available for 8 devices at $20.', true],
+          ['The Basic plan is available for 10 devices at $3 and the Pro plan is available for 20 devices at $8.', false],
+          ['The Basic plan is $999 for 3 devices and the more expensive Pro plan is $888 for 8 devices.', false],
+          ['The Basic plan is $10 for 3 devices and the more expensive Pro plan is $20 for 8 devices.', true],
+        ]],
+      ['Compare the device allowances in the Basic 1.5 and Pro 2.5 guides.',
+        'Basic 1.5 supports 4 devices.', 'Pro 2.5 supports 8 devices.', [
+          ['Basic 1.5 and Pro 2.5 support 5 and 5 devices, respectively.', false],
+          ['Basic 1.5 and Pro 2.5 support 4 and 8 devices, respectively.', true],
+        ]],
+      ['Compare the prices in the 2025 Basic and 2026 Pro guides.',
+        'The 2025 Basic plan costs $19 per month.', 'The 2026 Pro plan costs $59 per month.', [
+          ['2025 Basic plan costs $19 per month and 2026 Pro plan costs $59 per month.', true],
+          ['2026 Basic plan costs $19 per month and 2025 Pro plan costs $59 per month.', false],
+        ]],
+    ] satisfies [string, string, string, [string, boolean][]][]) {
+      for (const text of [a, b]) assert.equal((await s.call(s.documents, actor, { title: text, text, publish: true })).status, 201);
+      for (const [claim, valid] of cases) {
+        await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+          { label: question, claims: [[claim, [b, a]]] },
+        ]), 'fixed');
+        const turn = (await s.adminTurns()).at(-1);
+        assert.equal(turn.answer.includes(claim), valid, claim);
+        assert.equal(turn.sources.length, valid ? 2 : 0, claim);
+      }
+    }
+  });
+
+  test('E10: ' + mode + 'で表記・言語・単位が異なる比較と月をまたぐ日数をそのまま示す', async () => {
+    const s = await setup();
+    const monthly = 'Compare the prices in the Basic and Pro guides.';
+    const deadlines = 'Compare the deadlines in the Basic and Pro guides.';
+    const a = 'The monthly fee for the Basic plan is $19.00.', b = 'The monthly fee for the Pro plan is $59.00.';
+    const april = 'The Basic deadline is April 30.', may = 'The Pro deadline is May 5.';
+    const ja = '通常プランの容量は1000 MBです。', jb = '拡張プランの容量は2000 MBです。';
+    for (const [title, text] of [['Basic guide', [a, april, ja].join(' ')], ['Pro guide', [b, may, jb].join(' ')]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    for (const [label, claim, quotes] of [
+      [monthly, 'The Basic and Pro plans cost $19 and $59 per month, respectively.', [a, b]],
+      [monthly, 'The Pro plan costs $40 more per month than Basic.', [a, b]],
+      [monthly, 'The Basic and Pro plans cost $228 and $708 per year, respectively.', [a, b]],
+      [monthly, 'The Pro plan costs $480 more per year than Basic.', [a, b]],
+      [deadlines, 'The Pro deadline is 5 days later than the Basic deadline.', [april, may]],
+      [deadlines, 'The Basic and Pro deadlines are April 30 and May 5, respectively.', [april, may]],
+      ['Compare the storage limits in the Basic and Pro guides.',
+        'The Standard and Extended plans include 1 and 2 GB, respectively.', [ja, jb]],
+    ] satisfies [string, string, string[]][]) {
+      await answerJob(await s.post(label), s.rpc, comparisonModel(direct, [{ label, claims: [[claim, quotes]] }]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, claim);
+      assert.equal(turn.sources.length, 2);
+    }
+  });
+
+  test('E10: ' + mode + 'で三資料の比較を二つの差額に分けて各文の出典を確認する', async () => {
+    const s = await setup();
+    const label = 'Compare the monthly prices in the Basic, Plus, and Pro guides.';
+    const a = 'Basic costs $10 a month.', b = 'Plus costs $30 a month.', c = 'Pro costs $70 a month.';
+    const first = 'Plus costs $20 more per month than Basic.', second = 'Pro costs $40 more per month than Plus.';
+    for (const [title, text] of [['Basic guide', a], ['Plus guide', b], ['Pro guide', c]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    await answerJob(await s.post(label), s.rpc, comparisonModel(direct, [
+      { label, claims: [[first, [a, b]], [second, [b, c]]] },
+    ]), 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, first + ' ' + second);
+    assert.equal(turn.sources.length, 3);
+  });
+
+  test('E10: ' + mode + 'で三冊を指定した質問に別のガイドの旧価格を流用しない', async () => {
+    const s = await setup();
+    const question = 'Compare the monthly prices in the Basic, Plus, and Pro guides.';
+    const basic = 'The Basic plan costs $19 per month.', pro = 'The Pro plan costs $59 per month.';
+    const old = 'The Plus plan costs $29 per month.', current = 'The Plus plan costs $39 per month.';
+    for (const [title, text] of [['Basic guide', basic + ' ' + old], ['Plus guide', current], ['Pro guide', pro]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    for (const [claim, plus, valid] of [
+      ['The Basic, Plus, and Pro plans cost $19, $29, and $59 per month, respectively.', [old], false],
+      ['The Basic, Plus, and Pro plans cost $19, $29, and $59 per month, respectively.', [old, current], false],
+      ['The Basic, Plus, and Pro plans cost $19, $39, and $59 per month, respectively.', [current], true],
+      ['The Basic plan costs $999, the Plus plan costs $39, and the Pro plan costs $59 per month.', [current], false],
+      ['The Basic plan costs $19, the Plus plan costs $39, and the Pro plan costs $59 per month.', [current], true],
+    ] satisfies [string, string[], boolean][]) {
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: question, claims: [[claim, [pro, ...plus, basic]]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer.includes(claim), valid, claim);
+      assert.equal(turn.sources.length, valid ? 3 : 0, claim);
+    }
+  });
+
+  test('E10: ' + mode + 'で三つ以上の比較対象でも先頭からすべての値と対応を確認する', async () => {
+    const s = await setup();
+    const question = 'Compare the monthly prices in the Basic, Plus, and Pro guides.';
+    const quotes = ['The Basic plan costs $19 per month.', 'The Plus plan costs $29 per month.', 'The Pro plan costs $59 per month.'];
+    for (const text of quotes) assert.equal((await s.call(s.documents, actor, { title: text, text, publish: true })).status, 201);
+    for (const amounts of ['$999, $29, and $59', '$29, $19, and $59', '$19, $29, and $59']) {
+      const claim = 'The Basic, Plus, and Pro plans cost ' + amounts + ' per month, respectively.';
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: question, claims: [[claim, quotes.toReversed()]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      const accepted = amounts === '$19, $29, and $59';
+      assert.equal(turn.answer.includes(claim), accepted, claim);
+      assert.equal(turn.sources.length, accepted ? 3 : 0);
+    }
+  });
+
+  test('E10: ' + mode + 'でmanualとguideを指定した比較には両方の資料を必要とする', async () => {
+    const s = await setup();
+    const standard = 'The Standard account has a 1 GB storage limit.';
+    const old = 'The Express account has a 2 GB storage limit.';
+    const current = 'The Express account has a 4 GB storage limit.';
+    for (const [title, text] of [['Standard manual', standard + ' ' + old], ['Express guide', current]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    for (const question of [
+      'Compare the storage limits stated in the Standard manual and the Express guide.',
+      'Compare the Standard manual’s storage limit and the Express guide’s storage limit.',
+      "Compare the Standard manual's storage limit and the Express guide's storage limit.",
+    ]) for (const valid of [false, true]) {
+      const claim = 'The Express account has a ' + (valid ? 3 : 1) + ' GB higher storage limit than the Standard account.';
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: question, claims: [[claim, [standard, valid ? current : old]]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer.includes(claim), valid);
+      assert.equal(turn.sources.length, valid ? 2 : 0);
+    }
+  });
+
+  test('E10: ' + mode + 'で保存できるファイル数と比較に使う資料数を区別する', async () => {
+    const s = await setup();
+    const first = 'A Standard account can store 10 files.', second = 'An Express account can store 20 files.';
+    const answer = 'An Express account can store ten more files than a Standard account.';
+    const question = 'Compare how many files Standard and Express accounts can store according to our storage guide.';
+    assert.equal((await s.call(s.documents, actor, { title: 'Storage guide', text: first + ' ' + second, publish: true })).status, 201);
+    for (const request of [question, 'Compare the limits for uploaded files in the Standard and Express plans according to the storage guide.',
+      'Compare the file storage limits for Standard and Express accounts according to our storage guide.']) {
+      await answerJob(await s.post(request), s.rpc, comparisonModel(direct, [
+        { label: request, claims: [[answer, [first, second]]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, answer);
+      assert.equal(turn.sources.length, 1);
+    }
+  });
+
+  test('E10: ' + mode + 'で同じプランの別の質問に資料間の比較条件を流用しない', async () => {
+    const s = await setup();
+    const a = 'The Standard plan permits returns within 14 days.';
+    const b = 'The Express plan permits returns within 30 days.';
+    const cost = 'The Standard plan is $10 per month, and its annual option is $100.';
+    const price1 = 'The Standard plan costs $10 per month.', price2 = 'The Express plan costs $15 per month.';
+    for (const [title, text] of [['Standard guide', a + ' ' + cost], ['Express guide', b], ['Pricing guide', price1 + ' ' + price2]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    const returns = 'Compare the Standard and Express refund rules across our Standard and Express guides.';
+    const fees = 'Compare the Standard and Express fees in the pricing guide.';
+    const refund = 'The Express plan allows returns for 16 days longer than the Standard plan.';
+    const difference = 'The Express plan costs $5 more than the Standard plan.';
+    for (const separate of [true, false]) {
+      const question = returns + ' ' + (separate ? 'What does the Standard plan cost?' : fees);
+      const expected = separate ? cost : difference;
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: returns, claims: [[refund, [a, b]]] },
+        { label: separate ? 'Standard plan cost' : fees, compare: !separate, claims: [[expected, separate ? [cost] : [price2, price1]]] },
+      ]), 'fixed');
+      assert.equal((await s.adminTurns()).at(-1).answer, refund + (direct ? ' ' : '\n') + expected);
+    }
+  });
+
+  test('E10: ' + mode + 'で桁区切りと一文にそろう二つの値を扱う', async () => {
+    const s = await setup();
+    const a = 'The Bronze plan allows 1250 MB of storage.', b = 'The Silver plan allows 2500 MB of storage.';
+    const combined = 'The Bronze and Silver plans allow 3 and 8 devices, respectively.';
+    const bronze = 'Bronze accounts support 3 devices.', silver = 'Silver accounts support 8 devices.';
+    const paragraph = 'The rules apply to subscriptions. ' + combined + ' Contact the administrator for details.';
+    for (const [title, text] of [['Bronze guide', a], ['Silver guide', b], ['Bronze and Silver device guide', [paragraph, bronze, silver].join(' ')]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    const storage = 'Compare the storage allowances in our Bronze and Silver guides.';
+    const devices = 'Compare the device limits for Bronze and Silver according to the device guide.';
+    for (const [question, answer, quotes, accepted] of [
+      [storage, 'The Bronze and Silver storage allowances are 1,250 MB and 2,500 MB, respectively.', [b, a], true],
+      [storage, 'The Bronze and Silver storage allowances are 2,500 MB and 1,250 MB, respectively.', [b, a], false],
+      [devices, combined, [combined], true],
+      [devices, combined, [paragraph], true],
+      [devices, 'The Bronze and Silver plans allow 8 and 3 devices, respectively.', [paragraph], false],
+      [devices, 'The Bronze and Silver plans allow 8 and 3 devices, respectively.', [combined], false],
+      [devices, combined, [silver, bronze], true],
+      [devices, 'The Bronze and Silver plans allow 8 and 3 devices, respectively.', [silver, bronze], false],
+      ['Compare device limits in our Bronze and Silver guides.', combined, [combined], false],
+    ] satisfies [string, string, string[], boolean][]) {
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: question, claims: [[answer, quotes]] },
+      ]), 'fixed');
+      assert.equal((await s.adminTurns()).at(-1).answer.includes(answer), accepted, answer);
+    }
+  });
+
+  test('E10: ' + mode + 'で二資料間の比較と一資料内の比較を個別に検証する', async () => {
+    const s = await setup();
+    const shipping = 'Shipping invoices are due on the 20th.', consulting = 'Consulting invoices are due on the 30th.';
+    const frequency = 'Shipping invoices are calculated monthly.';
+    const charge = 'The shipping flat fee is 100 dollars.', vat = 'The shipping VAT charge is 10 dollars.';
+    for (const [title, text] of [
+      ['Shipping', '# Shipping deadline\n' + shipping + '\n# Billing frequency\n' + frequency + '\n# Costs\n' + charge + ' ' + vat],
+      ['Consulting', consulting],
+    ]) assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    const first = 'Compare the deadlines in our shipping and consulting guides.';
+    const second = 'Compare the flat fee and the VAT charge within the shipping guide.';
+    const fees = 'The shipping flat fee is 90 dollars higher than the shipping VAT charge.';
+    for (const valid of [true, false]) {
+      const deadlines = 'Shipping invoices are due ' + (valid ? 'ten' : 'five') + ' days earlier than consulting invoices.';
+      await answerJob(await s.post(first + ' ' + second), s.rpc, comparisonModel(direct, [
+        { label: 'Deadline difference', claims: [[deadlines, [shipping, valid ? consulting : frequency]]] },
+        { label: second, claims: [[fees, [charge, vat]]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer.includes(deadlines), valid, turn.answer);
+      assert.ok(turn.answer.includes(fees), turn.answer);
+      if (!valid) assert.deepEqual(turn.sources.map((source: { location: string }) => source.location), ['Costs']);
+    }
+  });
+
+  test('E10: ' + mode + 'で絶対的な重量制限とサービス間の比較を区別する', async () => {
+    const s = await setup();
+    const first = 'To qualify, the item must weigh less than 5 kg.', second = 'Express service accepts items up to 10 kg.';
+    const answer = 'Express service accepts heavier items than standard service.';
+    const question = 'Compare the weight limits in our standard and express guides.';
+    for (const [title, text] of [['Standard', first], ['Express', second]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+      { label: question, claims: [[first, [first]], [second, [second]], [answer, [first, second]]] },
+    ]), 'fixed');
+    assert.equal((await s.adminTurns()).at(-1).answer, [first, second, answer].join(' '));
+    const relative = 'The standard limit is less than the express limit by 5 kg.';
+    await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+      { label: question, claims: [[relative, [first]]] },
+    ]), 'fixed');
+    assert.ok(!(await s.adminTurns()).at(-1).answer.includes(relative));
+  });
+
+  test('E10: ' + mode + 'で一文に併記した二つの期限にも双方の根拠が必要', async () => {
+    const s = await setup();
+    const first = 'Shipping invoices are due on the 20th.', second = 'Consulting invoices are due on the 30th.';
+    const question = 'Compare the deadlines in our shipping and consulting guides.';
+    for (const [title, text] of [['Shipping', first], ['Consulting', second]])
+      assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    if (direct) {
+      const unsupported = 'The shipping and consulting deadlines are the 20th and the 25th, respectively.';
+      await answerJob(await s.post(question), s.rpc, async (_, input) => ({
+        kind: 'answer', text: unsupported, cited: [input.sources.find(src => src.title === 'Shipping')!.id],
+      }), 'fixed');
+      assert.ok(!(await s.adminTurns()).at(-1).answer.includes(unsupported));
+    }
+    for (const [answer, quotes, accepted] of [
+      ['The shipping and consulting deadlines are the 20th and the 30th, respectively.', [first, second], true],
+      ['The shipping and consulting deadlines are the 30th and the 20th, respectively.', [first, second], false],
+      ['The consulting and shipping deadlines are the 30th and the 20th, respectively.', [first, second], true],
+      ['The shipping deadline falls on the 20th, while the consulting deadline falls on the 25th.', [first], false],
+      ['The shipping deadline falls on the 30th, while the consulting deadline falls on the 20th.', [second, first], false],
+      ['The shipping and consulting deadlines are the 20th and the 25th, respectively.', [first], false],
+      ['The shipping and consulting deadlines are the 20th and the 25th, respectively.', [first, second], false],
+      ['The shipping and consulting deadlines are the 20th and the 25th.', [first], false],
+      ['The shipping deadline is the 20th and the consulting deadline is the 25th.', [first], false],
+    ] satisfies [string, string[], boolean][]) {
+      await answerJob(await s.post(question), s.rpc, comparisonModel(direct, [
+        { label: question, claims: [[answer, quotes]] },
+      ]), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer.includes(answer), accepted, turn.answer);
+      assert.equal(turn.sources.length, accepted ? 2 : 0);
+    }
+  });
+}
+
+test('E10: 一つのExcel原本の別々のセルで比較でき、同じセルを含む範囲の重複は除く', async t => {
+  const s = await setup();
+  const name = '再処理受付台帳.xlsx';
+  const file = await uploadFixture(s, name, name, undefined, 0, undefined,
+    await readFile(new URL('./fixtures/aws-support-advanced/取込用/' + name, import.meta.url)));
+  assert.equal((await file.publish()).status, 200);
+  const question = '台帳の「東京本番・出荷通知」のキュー設定6行目で、可視性タイムアウトと関数タイムアウトを比較してください。';
+  const answer = '東京本番の可視性タイムアウトと関数タイムアウトの差は195秒です。';
+  const select = answerEngines({ OPENAI_API_KEY: 'test' }, s.storage);
+  let ranges: string[] = [], mode = '', separateClaim = false, removed = '';
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/v1/files')) return Response.json({ id: 'file-book' });
+    assert.ok(url.endsWith('/v1/responses'));
+    const req = JSON.parse(String(init.body)), input = JSON.parse(req.input[2].content);
+    const source = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
+    const evidence = removed ? [{ source, claim: answer }, { source, claim: removed }] : [{ source }];
+    const text = removed ? answer + ' ' + removed : answer;
+    const findings = [{ item: 1, text, evidence }];
+    const excelCells = ranges.map(range => ({ source, sheet: 'キュー設定', range,
+      ...(removed ? { claim: range === 'A14' ? removed : answer }
+        : separateClaim && { claim: range === 'F6' ? answer : '別の質問への回答です。' }) }));
+    const result = mode !== 'research' ? { kind: 'answer', text, cited: [source], excelCells,
+      ...(mode === 'answer' && { evidence }) }
+      : input.reviewComparison ? { kind: 'coverage', missing: [] }
+      : input.checkItems ? { kind: 'findings', findings, excelCells }
+      : { kind: 'research', items: [{ label: question, compareDocuments: true }], findings, excelCells };
+    return Response.json({ status: 'completed', output: [{ type: 'code_interpreter_call', status: 'completed' },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(result) }] }] });
+  });
+  for (mode of ['research', 'answer', 'cells only']) {
+    for ([ranges, separateClaim] of [
+      [['F6', 'H6'], false], [['F6'], false], [['F6', 'F6'], false], [['F6', 'E6:G6'], false], [['F6', 'H6'], true],
+    ] satisfies [string[], boolean][]) {
+      await runAnswerJob(await s.post(question), s.rpc, select);
+      const turn = (await s.adminTurns()).at(-1);
+      const accepted = ranges.includes('H6') && !separateClaim;
+      assert.equal(turn.answer.includes(answer), accepted, JSON.stringify({ mode, ranges, separateClaim }));
+      assert.deepEqual(turn.sources.map((src: { location: string }) => src.location),
+        accepted ? ['キュー設定 F6、キュー設定 H6'] : []);
+    }
+  }
+  removed = 'Your request has been submitted to support.';
+  ranges = ['F6', 'H6', 'A14', 'F6'];
+  for (mode of ['answer', 'research']) {
+    await runAnswerJob(await s.post(question), s.rpc, select);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, answer);
+    assert.deepEqual(turn.sources.map((src: { location: string }) => src.location), ['キュー設定 F6、キュー設定 H6']);
+  }
+});
+
+test('E09: Excelの一文回答と複数項目の再照合で採用したセルだけを履歴に残す', async t => {
+  const s = await setup();
+  const name = '再処理受付台帳.xlsx';
+  const file = await uploadFixture(s, name, name, undefined, 0, undefined,
+    await readFile(new URL('./fixtures/aws-support-advanced/取込用/' + name, import.meta.url)));
+  assert.equal((await file.publish()).status, 200);
+  const select = answerEngines({ OPENAI_API_KEY: 'test' }, s.storage);
+  const text = 'The visibility timeout is 240 seconds.', removed = 'Your request has been submitted to support.';
+  const rule = 'Use the queue configuration sheet to check the visibility timeout.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Runbook', text: rule, publish: true })).status, 201);
+  let mode = '', retried = false;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/v1/files')) return Response.json({ id: 'file-book' });
+    const req = JSON.parse(String(init.body)), input = JSON.parse(req.input[2].content);
+    const source = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
+    const cells = [{ source, sheet: 'キュー設定', range: 'A14', claim: removed },
+      { source, sheet: 'キュー設定', range: 'H6', claim: text }];
+    const findings = [{ item: 1, text, evidence: [{ source }] }, { item: 2, text: removed, evidence: [{ source }] }];
+    if (input.checkItems?.some((item: { item: number }) => item.item === 1)) retried = true;
+    const guide = req.input[1].content[0].text.split(rule)[0].match(/\[(S\d+)\] [^\n]*\n$/)[1];
+    const result = mode.startsWith('guide') ? { kind: 'answer', text: mode === 'guide-removed' ? rule + ' ' + removed : rule,
+        cited: [source, guide], excelCells: [cells[0]],
+        ...(mode === 'guide-explicit' && { evidence: [{ source: guide, quote: rule, claim: rule }, { source, claim: removed }] }) }
+      : mode === 'mixed' ? { kind: 'answer', text, cited: [source, guide], excelCells: cells }
+      : mode === 'removed' ? { kind: 'answer', text: text + ' ' + removed, cited: [source], excelCells: cells }
+      : mode === 'single' ? { kind: 'answer', text, cited: [source], excelCells: cells }
+      : retried && mode === 'repaired' ? { kind: 'findings', findings: [findings[0]], excelCells: [cells[1]] }
+      : { kind: input.checkItems ? 'findings' : 'research', items: [{ label: 'Timeout' }, { label: 'Request status' }],
+        findings, excelCells: cells.map(({ claim, ...cell }) => cell) };
+    return Response.json({ status: 'completed', output: [{ type: 'code_interpreter_call', status: 'completed' },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(result) }] }] });
+  });
+  for (mode of ['single', 'repaired', 'ambiguous', 'mixed', 'removed']) {
+    retried = false;
+    await runAnswerJob(await s.post('What is the visibility timeout in the Tokyo production queue?'), s.rpc, select);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer.includes(removed), false);
+    assert.equal(turn.answer.includes(text), mode !== 'ambiguous', mode);
+    assert.deepEqual(turn.sources.filter((src: { title: string }) => src.title === name).map((src: { location: string }) => src.location),
+      mode === 'ambiguous' ? [] : ['キュー設定 H6'], mode);
+    assert.equal(retried, mode === 'repaired' || mode === 'ambiguous');
+  }
+  for (mode of ['guide', 'guide-removed', 'guide-explicit']) {
+    await runAnswerJob(await s.post('How do I check the visibility timeout?'), s.rpc, select);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, rule);
+    assert.deepEqual(turn.sources.map((src: { title: string }) => src.title), ['Runbook']);
+  }
+});
+
+test('E09: 回答案と同じExcel範囲で値を変えた調査計画は原本を再確認する', async t => {
+  const s = await setup();
+  const name = '再処理受付台帳.xlsx';
+  const file = await uploadFixture(s, name, name, undefined, 0, undefined,
+    await readFile(new URL('./fixtures/aws-support-advanced/取込用/' + name, import.meta.url)));
+  assert.equal((await file.publish()).status, 200);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url: 'https://docs.example.test/queue' })).status, 201);
+  const select = answerEngines({ OPENAI_API_KEY: 'test' }, s.storage);
+  const text = 'The visibility timeout is 240 seconds.', changed = 'The visibility timeout is 340 seconds.';
+  let mode = '', plans = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/v1/files')) return Response.json({ id: 'file-book' });
+    const req = JSON.parse(String(init.body)), input = JSON.parse(req.input[2].content);
+    const source = req.input[1].content[0].text.match(/\[(S\d+)\] Excel原本/)[1];
+    const cell = { source, sheet: 'キュー設定', range: 'H6' };
+    const rechecked = input.requestItemPlan && ++plans > 1;
+    if (rechecked) assert.match(JSON.stringify(req.input[0]), /この呼び出しで原本をPythonで開き/);
+    const claim = rechecked || mode === 'same' || mode === 'mixed' ? text : changed;
+    const unrelated = { ...cell, range: 'F6' };
+    const result = input.requestItemPlan ? { kind: 'research', items: [{ label: 'Visibility timeout' }],
+      findings: [{ item: 1, text: claim, evidence: [{ source }] }],
+      excelCells: [mode === 'mixed' && !rechecked ? { ...unrelated, claim } : mode === 'labelled' ? { ...cell, claim } : cell] }
+      : { kind: 'answer', text, cited: [source], excelCells: mode === 'mixed' ? [{ ...cell, claim: text }, unrelated] : [cell] };
+    return Response.json({ status: 'completed', output: [
+      ...(!input.requestItemPlan || rechecked ? [{ type: 'code_interpreter_call', status: 'completed' }] : []),
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(result) }] },
+    ] });
+  });
+  mode = 'unlabelled';
+  await runAnswerJob(await s.post('What is the visibility timeout?'), s.rpc, select, async () => []);
+  const failed = (await s.adminTurns()).at(-1);
+  assert.equal(failed.status, 'failed');
+  assert.deepEqual(failed.sources, []);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, retryModel: 'gpt-6.2-sol' })).status, 200);
+  for (mode of ['same', 'labelled', 'unlabelled', 'mixed']) {
+    plans = 0;
+    await runAnswerJob(await s.post('What is the visibility timeout?'), s.rpc, select, async () => []);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(plans, mode === 'same' ? 1 : 2, mode);
+    assert.equal(turn.answer, text, mode);
+    assert.deepEqual(turn.sources.map((src: { location: string }) => src.location), ['キュー設定 H6']);
+  }
+});
+
+test('E09: 参照セルの再照合で手順書から確認済みの文を取り消さない', async t => {
+  const s = await setup();
+  const name = '再処理受付台帳.xlsx';
+  const file = await uploadFixture(s, name, name, undefined, 0, undefined,
+    await readFile(new URL('./fixtures/aws-support-advanced/取込用/' + name, import.meta.url)));
+  assert.equal((await file.publish()).status, 200);
+  const rule = 'Queue configuration is managed in Tokyo.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Runbook', text: rule, publish: true })).status, 201);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url: 'https://docs.example.test/queue' })).status, 201);
+  const select = answerEngines({ OPENAI_API_KEY: 'test' }, s.storage);
+  const text = 'The visibility timeout is 240 seconds.', removed = 'Your request has been submitted to support.';
+  const retries: number[][] = [];
+  let mode = 'shared';
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/v1/files')) return Response.json({ id: 'file-book' });
+    const req = JSON.parse(String(init.body)), input = JSON.parse(req.input[2].content);
+    const corpus = req.input[1].content[0].text;
+    const source = corpus.match(/\[(S\d+)\] Excel原本/)[1];
+    const guide = corpus.split(rule)[0].match(/\[(S\d+)\] [^\n]*\n$/)[1];
+    const findings = [
+      { item: 1, text: rule + ' ' + removed, evidence: [{ source: guide, quote: rule, claim: rule }, { source, claim: removed }] },
+      { item: 2, text, evidence: [{ source }] },
+    ];
+    if (input.checkItems) retries.push(input.checkItems.map(({ item }: { item: number }) => item));
+    const cell = { source, sheet: 'キュー設定', range: 'H6' };
+    const claim = mode === 'unchanged' ? text : 'The visibility timeout is 340 seconds.';
+    const unverified = { item: 2, text: claim, evidence: [{ source }] };
+    const result = mode !== 'shared' && !input.requestItemPlan && !input.checkItems
+      ? { kind: 'answer', text, cited: [source], excelCells: [cell] }
+      : mode !== 'shared' ? { kind: input.checkItems ? 'findings' : 'research',
+        items: [{ label: 'Location' }, { label: 'Visibility timeout' }],
+        findings: input.checkItems ? (mode === 'repeated' ? [unverified] : []) :
+          [{ item: 1, text: rule, evidence: [{ source: guide, claim: rule, quote: rule }] }, unverified],
+        excelCells: [{ ...cell, claim }] }
+      : input.checkItems ? { kind: 'findings', findings: [] } :
+      { kind: 'research', items: [{ label: 'Location' }, { label: 'Visibility timeout' }], findings,
+        excelCells: ['A14', 'H6'].map(range => ({ source, sheet: 'キュー設定', range })) };
+    return Response.json({ status: 'completed', output: [
+      ...(mode === 'shared' || (!input.requestItemPlan && !input.checkItems)
+        ? [{ type: 'code_interpreter_call', status: 'completed' }] : []),
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(result) }] }] });
+  });
+  for (mode of ['shared', 'changed', 'repeated', 'unchanged']) {
+    retries.length = 0;
+    await runAnswerJob(await s.post('Where is queue configuration managed and what is the visibility timeout?'), s.rpc, select, async () => []);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.status, 'answered', mode);
+    assert.ok(turn.answer.includes(rule), turn.answer);
+    assert.ok(!turn.answer.includes(removed) && !turn.answer.includes('340 seconds'));
+    assert.equal(turn.answer.includes(text), mode === 'unchanged', mode);
+    assert.deepEqual(turn.sources.map((src: { title: string }) => src.title).sort(),
+      mode === 'unchanged' ? ['Runbook', name] : ['Runbook']);
+    if (mode === 'unchanged') assert.deepEqual(retries, []);
+    else assert.ok(retries.length && retries.every(items => items.length === 1 && items[0] === 2), mode);
+  }
+});
+
+test('E10: 同じ節の二つの根拠は比較でき、同じ値の重複引用は一つとして扱う', async () => {
+  const s = await setup();
+  const first = 'Standard invoices are due on the 20th.';
+  const second = 'Express invoices are due on the 25th.';
+  const question = 'Compare the two deadlines in our billing guide.';
+  const answer = 'Standard invoices are due five days earlier than express invoices.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Billing', text: first + ' ' + second, publish: true })).status, 201);
+  for (const [quote, request] of [
+    ['the 20th', question], [second, question], [second, question + ' Where can I download my files?'],
+  ]) {
+    await answerJob(await s.post(request), s.rpc, async (_, input) => {
+      const source = 'S' + (input.sources.findIndex(entry => entry.text.includes(first)) + 1);
+      const findings = [{ item: 1, text: answer, evidence: [{ source, quote: first }, { source, quote }] }];
+      if (input.reviewComparison) return { kind: 'coverage', missing: [] };
+      if (input.checkItems) return { kind: 'findings', findings };
+      return { kind: 'research', items: [{ label: request, compareDocuments: true }], findings };
+    }, 'fixed');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer.includes(answer), quote === second);
+    assert.equal(turn.sources.length, quote === second ? 1 : 0);
+  }
+});
+
+test('E10: 公開情報との比較が未確認でも、別件の相談案内を残す', async () => {
+  const s = await setup();
+  const q = 'Compare our payment deadline with the public policy. Can an agent check the late fee on my order?';
+  const local = 'Our payment deadline is the 20th.';
+  const reason = 'Checking the late fee for your order needs individual review.';
+  const notice = 'I could not verify the comparison with public information.';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/handoff-settings', actor,
+    { expectedVersion: 1, email: 'staff@example.test', days: 7 })).status, 200);
+  for (const hasFact of [true, false]) {
+    const job = await s.post(q);
+    await answerJob(job, s.rpc, async (_, input) => resolveAnswer({
+      kind: 'answer', text: hasFact ? local : 'Our payment deadline is four days earlier than the published deadline.',
+      cited: ['S1'], evidence: [{ source: 'S1', quote: '翌月20日' }],
+      nextStep: { kind: 'handoff', text: reason },
+    }, input), 'fixed');
+    const chat = await (await s.call(s.chat, s.key)).json();
+    assert.equal(chat.turns.at(-1).answer, (hasFact ? [local, notice, reason] : [notice, reason]).join('\n'));
+    assert.equal(chat.handoffSuggested, true);
+    assert.deepEqual(chat.handoffs, []);
+  }
+  assert.deepEqual(s.mailJobs, []);
+});
+
+test('E10: 公開情報を取得できない場合、次の案内に混じった未確認の値も表示しない', async () => {
+  const question = 'Compare our invoice deadline with the public policy and tell me where I can get help.';
+  const local = 'Our invoice deadline is the 20th.';
+  const invented = 'The public policy gives the 25th as the deadline.';
+  const notice = 'I could not verify the comparison with public information.';
+  for (const [kind, next, expected] of [
+    ['insufficient', 'I could not verify where you can get help.', ''],
+    ['clarify', 'Which service do you need help with?', 'Which service do you need help with?'],
+    ['clarify', 'Do you mean invoice 1 or invoice 2?', 'Do you mean invoice 1 or invoice 2?'],
+    ['clarify', 'Is your invoice one of the invoices that were already overdue last Friday?', ''],
+    ['clarify', 'Which invoice was due on the 25th?', ''],
+    ['clarify', 'What date is printed on your invoice?', 'What date is printed on your invoice?'],
+    ['clarify', 'Which account is this for?', 'Which account is this for?'],
+    ['clarify', 'Is your invoice overdue?', 'Is your invoice overdue?'],
+    ['clarify', '先週金曜日に支払期限を過ぎていた請求書ですか？', ''],
+    ['handoff', 'Your order needs individual review.', 'Your order needs individual review.'],
+  ]) {
+    for (const hasFact of [true, false]) {
+      const s = await setup();
+      assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+        { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+      await answerJob(await s.post(question), s.rpc, async (_, input) => resolveAnswer({
+        kind: 'answer', text: hasFact ? local + ' ' + invented : invented, cited: ['S1'],
+        evidence: [{ source: 'S1', quote: '翌月20日', claim: local }],
+        nextStep: { kind, text: invented + ' ' + next },
+      }, input), 'fixed');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, [hasFact && local, notice, expected].filter(Boolean).join('\n'), kind);
+      assert.equal(turn.sources.length, hasFact ? 1 : 0);
+    }
+  }
+});
+
+test('E10: 公開情報の確認に失敗しても、相談理由に未確認の期限を含めない', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/payment-policy';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const question = 'Compare our payment deadline with the public policy and help me with my overdue invoice.';
+  const local = 'Our invoice deadline is the 20th.';
+  const evidence = [{ source: 'S1', quote: '翌月20日' }];
+  await answerJob(await s.post(question), s.rpc, async () => ({
+    kind: 'handoff', text: 'Their deadline was last Friday, so your overdue invoice needs individual review.',
+  }), 'fixed', async () => { throw new Error('unexpected_public_page_read'); });
+  assert.equal((await s.adminTurns()).at(-1).answer, 'This needs individual review.');
+  for (const mode of ['direct', 'unavailable', 'no results']) {
+    const nextStep = { kind: 'handoff', text: mode === 'direct'
+      ? 'Their deadline was last Friday, so your overdue invoice needs individual review.'
+      : 'The public policy gives the 25th as the deadline. Your overdue invoice needs individual review.' };
+    await answerJob(await s.post(question), s.rpc, async (_, input) => {
+      if (mode === 'direct') return resolveAnswer({ kind: 'answer', text: local, cited: ['S1'], evidence, nextStep }, input);
+      if (input.checkItems) return { kind: 'findings', findings: [] };
+      if (input.reviewComparison) return { kind: 'coverage', missing: [] };
+      return { kind: 'research', sites: ['R1'], items: [
+        { label: 'Deadline comparison', compareSources: true, terms: ['policy'] },
+        { label: 'Overdue invoice', ifUnresolved: nextStep },
+      ], findings: [{ item: 1, text: local, evidence }] };
+    }, 'fixed', mode === 'unavailable' ? async () => { throw new Error('offline'); } : undefined,
+    mode === 'no results' ? async () => [] : undefined);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.startsWith(local), mode);
+    assert.match(turn.answer, /could not verify/i, mode);
+    assert.match(turn.answer, /needs individual review/, mode);
+    assert.doesNotMatch(turn.answer, /Friday|25th/, mode);
+    assert.equal(turn.sources.length, 1);
+  }
+});
+
+test('E10: 公開規定との比較を社内比較と誤分類しても差分には公開出典を求める', async () => {
+  const s = await setup();
+  const url = 'https://help.example.test/deadlines';
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/reference-sites', actor, { url })).status, 201);
+  const q = 'How many days earlier is our payment deadline than the published deadline?';
+  const local = 'Our deadline is the 20th.';
+  const policy = 'Standard invoices are due on the 25th.';
+  const wrong = 'Our invoices are due three days earlier than the published deadline.';
+  const right = 'Our invoices are due five days earlier than the published deadline.';
+  const internal = { source: 'S1', quote: '翌月20日' };
+  for (const canVerify of [false, true]) {
+    let read = false;
+    await answerJob(await s.post(q), s.rpc, async (_, input) => {
+      if (input.reviewComparison) return { kind: 'coverage', missing: [{ span: q, item: 1 }],
+        findings: [{ item: 1, text: canVerify ? right : wrong,
+          evidence: canVerify ? [internal, { source: 'W1', quote: policy }] : [internal] }] };
+      if (input.checkItems) return { kind: 'findings', findings: [{ item: 1, text: local, evidence: [internal] }] };
+      return { kind: 'research', sites: ['R1'], items: [{ label: 'Deadline difference', compareDocuments: true }],
+        findings: [{ item: 1, text: local, evidence: [internal] }] };
+    }, 'fixed', async () => {
+      read = true;
+      return { url, title: 'Public deadline', text: policy, retrievedAt: new Date().toISOString() };
+    });
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(read, true);
+    assert.ok(!turn.answer.includes(wrong));
+    assert.equal(turn.answer.includes(right), canVerify);
+    if (!canVerify) assert.match(turn.answer, /could not verify|裏付けを確認できません/);
+    assert.equal(turn.sources.length, canVerify ? 2 : 1);
+  }
+});
+
+test('E10: 同じ質問箇所を指す訂正を別々の項目番号に反映する', async () => {
+  const s = await setup();
+  const q = 'How many days earlier are our standard and express payment deadlines than the published deadlines?';
+  const localExpress = 'Express invoices are due on the 21st.';
+  const standard = 'Standard invoices are due on the 25th.';
+  const express = 'Express invoices are due on the 28th.';
+  const url = 'https://help.example.test/deadlines';
+  const title = 'Express payment';
+  const corrected = ['Our standard invoices are due five days earlier.', 'Our express invoices are due seven days earlier.'];
+  const wrong = [corrected[0].replace('five', 'four'), corrected[1].replace('seven', 'six')];
+  assert.equal((await s.call(s.documents, actor, { title, text: localExpress, publish: true })).status, 201);
+  await answerJob(await s.post(q), s.rpc, async (_, input) => {
+    const internal = 'S' + (input.sources.findIndex(source => source.text.includes('翌月20日')) + 1);
+    const expedited = 'S' + (input.sources.findIndex(source => source.title === title) + 1);
+    const refs = [
+      [{ source: internal, quote: '翌月20日' }, { source: 'W1', quote: standard }],
+      [{ source: expedited, quote: localExpress }, { source: 'W1', quote: express }],
+    ];
+    const rows = (values: string[]) => values.map((text, index) => ({ item: index + 1, text, evidence: refs[index] }));
+    if (input.reviewComparison) return { kind: 'coverage', missing: [{ span: q, item: 1 }, { span: q, item: 2 }],
+      findings: rows(corrected) };
+    if (input.checkItems) return { kind: 'findings', findings: rows(wrong) };
+    return { kind: 'research', terms: ['published deadlines'], items: [
+      { label: 'Standard deadline comparison', compareSources: true },
+      { label: 'Express deadline comparison', compareSources: true },
+    ] };
+  }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Payment policy',
+    text: standard + '\n' + express, evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, corrected.join('\n'));
+  assert.equal(turn.sources.length, 3);
+});
+
+test('E10: 訂正した項目の古い値と出典を初回案から持ち越さない', async () => {
+  const archived = 'The archived payment deadline was the 20th.';
+  const current = 'The current payment deadline is the 22nd.';
+  const q = 'How many days earlier is our current payment deadline than the published deadline?';
+  const published = 'Invoices are due on the 25th.';
+  const url = 'https://help.example.test/deadlines';
+  const right = 'Our current deadline is three days earlier than the published deadline.';
+  const wrong = 'Our current deadline is five days earlier than the published deadline.';
+  const oldFact = 'Our current payment deadline is the 20th.';
+  const title = 'Payment deadlines';
+  for (const mode of ['separate', 'same', 'paragraph', 'history', 'shared paragraph']) {
+    const sameSection = mode !== 'separate';
+    const s = await setup();
+    const text = sameSection ? archived + '\n' + current :
+      '# Archived version\n' + archived + '\n# Current version\n' + current;
+    assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+    await answerJob(await s.post(q), s.rpc, async (_, input) => {
+      if (!input.reviewComparison && !input.checkItems) return { kind: 'research', terms: ['published deadline'],
+        items: [{ label: q, compareSources: true }] };
+      const inReview = Boolean(input.reviewComparison);
+      const quote = inReview ? current : archived;
+      const source = 'S' + (input.sources.findIndex(entry => entry.text.includes(quote)) + 1);
+      if (mode === 'shared paragraph') {
+        const refs = [{ source, quote: text }, { source: 'W1', quote: published }];
+        if (inReview) return { kind: 'coverage', missing: [{ span: q, item: 1 }],
+          findings: [{ item: 1, text: right, evidence: refs }] };
+        return { kind: 'findings', findings: [{ item: 1, text: oldFact + ' ' + wrong,
+          evidence: [{ ...refs[0], claim: oldFact }, ...refs.map(ref => ({ ...ref, claim: wrong }))] }] };
+      }
+      const fact = inReview ? current : oldFact;
+      const history = inReview && mode === 'history';
+      const conclusionQuote = inReview && mode === 'paragraph' ? text : quote;
+      const conclusion = inReview ? right : wrong;
+      return { kind: inReview ? 'coverage' : 'findings', ...(inReview && { missing: [{ span: q, item: 1 }] }),
+        findings: [{ item: 1, text: (history ? archived + ' ' : '') + fact + ' ' + conclusion, evidence: [
+          ...(history ? [{ source, quote: archived, claim: archived }] : []),
+          { source, quote, claim: fact }, { source, quote: conclusionQuote, claim: conclusion },
+          { source: 'W1', quote: published, claim: conclusion },
+        ] }] };
+    }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Payment policy',
+      text: published, evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+    const turn = (await s.adminTurns()).at(-1);
+    const facts = mode === 'history' ? [archived, current] : mode === 'shared paragraph' ? [] : [current];
+    assert.equal(turn.answer, [...facts, right].join(' '), mode);
+    assert.deepEqual(turn.sources.filter((source: { title: string }) => source.title === title)
+      .map((source: { location: string }) => source.location), [sameSection ? '本文' : 'Current version']);
+  }
+});
+
+test('E10: 旧版と現行版を別々に比較し直したとき、旧版から誤認した現行値を復活させない', async () => {
+  const s = await setup();
+  const archived = 'The archived payment deadline was the 20th.';
+  const current = 'The current payment deadline is the 22nd.';
+  for (const [title, text] of [['Archived guide', archived], ['Current guide', current]]) {
+    assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+  }
+  const question = 'How much earlier are our current and archived payment deadlines than the public deadline?';
+  const published = 'The public deadline is the 25th.';
+  const wrong = 'Our current payment deadline is the 20th.';
+  const initial = 'Our current deadline is five days earlier.';
+  const now = 'Our current deadline is three days earlier.';
+  const past = 'Our archived deadline was five days earlier.';
+  const url = 'https://help.example.test/payment-policy';
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    const internal = (quote: string, claim: string) => ({
+      source: 'S' + (input.sources.findIndex(src => src.text.includes(quote)) + 1), quote, claim,
+    });
+    const external = (claim: string) => ({ source: 'W1', quote: published, claim });
+    if (input.reviewComparison) return { kind: 'coverage', missing: [{ span: question, item: 1 }],
+      findings: [{ item: 1, text: now + ' ' + past, evidence: [
+        internal(current, now), external(now), internal(archived, past), external(past),
+      ] }] };
+    if (input.checkItems) return { kind: 'findings', findings: [{ item: 1, text: wrong + ' ' + initial,
+      evidence: [internal(archived, wrong), internal(archived, initial), external(initial)] }] };
+    return { kind: 'research', items: [{ label: question, compareSources: true, terms: ['public deadline'] }] };
+  }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy',
+    text: published, evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, now + ' ' + past);
+  assert.equal(turn.sources.length, 3);
+  assert.deepEqual((await s.turns()).at(-1).sources[0].offsets, [now.length, turn.answer.length]);
+});
+
+test('E10: 差分だけを訂正するときも旧版を現行と誤認した初回案の文を除く', async () => {
+  const s = await setup();
+  const archived = 'The archived payment deadline was the 20th.';
+  const current = 'The current payment deadline is the 22nd.';
+  const publicText = 'The public deadline is the 25th.';
+  const question = 'Compare our archived payment deadline with the public deadline and tell me the difference.';
+  const wrong = 'Our current payment deadline is the 20th.';
+  const initial = 'Our current deadline is four days earlier than the public deadline.';
+  const repaired = 'The archived deadline was five days earlier than the public deadline.';
+  const url = 'https://help.example.test/deadlines';
+  for (const text of [archived, current]) {
+    assert.equal((await s.call(s.documents, actor, { title: text, text, publish: true })).status, 201);
+  }
+  await answerJob(await s.post(question), s.rpc, async (_, input) => {
+    const source = 'S' + (input.sources.findIndex(entry => entry.text.includes(archived)) + 1);
+    const refs = [{ source, quote: archived }, { source: 'W1', quote: publicText }];
+    if (input.reviewComparison) return { kind: 'coverage', missing: ['the difference'],
+      findings: [{ item: 1, text: repaired, evidence: refs }] };
+    if (input.checkItems) return { kind: 'findings', findings: [{ item: 1, text: [wrong, publicText, initial].join(' '),
+      evidence: [{ ...refs[0], claim: wrong }, { ...refs[1], claim: publicText }, ...refs.map(ref => ({ ...ref, claim: initial }))] }] };
+    return { kind: 'research', items: [{ label: question, compareSources: true, terms: ['public deadline'] }] };
+  }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy', text: publicText,
+    evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.ok(turn.answer.includes(repaired));
+  assert.doesNotMatch(turn.answer, /current|four days/);
+  assert.equal(turn.sources.length, 2);
+});
+
+test('E10: 社内資料同士の比較と公開規定との比較を同時に依頼できる', async () => {
+  const s = await setup();
+  const consulting = 'Consulting invoices are due on the 30th.';
+  const publicText = 'Standard invoices are due on the 25th.';
+  const internal = 'Shipping invoices are due ten days earlier than consulting invoices.';
+  const external = 'Shipping invoices are due five days earlier than the public deadline.';
+  const first = 'Compare the payment deadlines in our shipping and consulting guides.';
+  const second = 'Separately, compare our shipping payment deadline with the public policy.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Consulting', text: consulting, publish: true })).status, 201);
+  const url = 'https://help.example.test/deadlines';
+  await answerJob(await s.post(first + ' ' + second), s.rpc, async (_, input) => {
+    const local = { source: 'S' + (input.sources.findIndex(src => src.text.includes('翌月20日')) + 1), quote: '翌月20日' };
+    const other = { source: 'S' + (input.sources.findIndex(src => src.text.includes(consulting)) + 1), quote: consulting };
+    const documents = { item: 1, text: internal, evidence: [local, other] };
+    if (input.reviewComparison) return { kind: 'coverage', missing: [{ span: first, item: 1 }], findings: [documents] };
+    if (input.checkItems) return { kind: 'findings', findings: [documents,
+      { item: 2, text: external, evidence: [local, { source: 'W1', quote: publicText }] }] };
+    return { kind: 'research', items: [
+      { label: 'Shipping versus consulting deadlines', compareDocuments: true },
+      { label: 'Shipping versus public deadline', compareSources: true, terms: ['public policy'] },
+    ], findings: [documents] };
+  }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy', text: publicText,
+    evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, internal + '\n' + external);
+  assert.equal(turn.sources.length, 3);
+});
+
+test('E10: 別件で公開情報を調べても社内比較には社内資料を使う', async () => {
+  const s = await setup();
+  const title = 'Express billing';
+  const localExpress = 'Express invoices are due on the 21st.';
+  const publicFact = 'Electronic invoices are permitted.';
+  const internalSpan = 'Compare the deadlines in our two internal guides: what is the difference?';
+  const difference = 'Express invoices are due one day later than standard invoices.';
+  const url = 'https://help.example.test/e-invoices';
+  assert.equal((await s.call(s.documents, actor, { title, text: localExpress, publish: true })).status, 201);
+  for (const [span, explicitScope, label] of [
+    [internalSpan, false, 'Internal deadline comparison'], [internalSpan, true, 'Internal deadline comparison'],
+    ['Compare the payment deadlines in our standard and express guides.', true, 'Standard versus express deadlines'],
+  ] as const) {
+    const q = span + ' Separately, does the public policy permit electronic invoices?';
+    await answerJob(await s.post(q), s.rpc, async (_, input) => {
+      const standard = 'S' + (input.sources.findIndex(source => source.text.includes('翌月20日')) + 1);
+      const express = 'S' + (input.sources.findIndex(source => source.title === title) + 1);
+      const evidence = [{ source: standard, quote: '翌月20日' }, { source: express, quote: localExpress }];
+      if (input.reviewComparison) return { kind: 'coverage', missing: [{ span, item: 1 }],
+        findings: [{ item: 1, text: difference, evidence }] };
+      if (input.checkItems) return { kind: 'findings',
+        findings: [{ item: 2, text: publicFact, evidence: [{ source: 'W1', quote: publicFact }] }] };
+      return { kind: 'research', items: [
+        { label, ...(explicitScope && { compareDocuments: true }) },
+        { label: 'Public e-invoice rules', terms: ['electronic invoices'] },
+      ], findings: [{ item: 1, text: 'Standard invoices are due on the 20th.', evidence: [evidence[0]] }] };
+    }, 'fixed', undefined, async () => [{ url, foundUrl: url, title: 'Public policy',
+      text: publicFact, evidenceKind: 'page_body', retrievedAt: new Date().toISOString() }]);
+    const turn = (await s.adminTurns()).at(-1);
+    assert.ok(turn.answer.includes(difference));
+    assert.ok(turn.answer.includes(publicFact));
+    assert.equal(turn.sources.length, 3);
+    const visitor = (await s.turns()).at(-1);
+    assert.deepEqual(visitor.sources[0].offsets, [visitor.answer.indexOf(publicFact) + publicFact.length]);
+  }
+});
+
+test('英語の通常デモは請求書の期限を案内し、同じ請求書についての根拠のない質問は見送る', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const title = 'Payment guide';
+  const line = 'Invoices are due on the 20th of the following month.';
+  assert.equal((await s.call(s.documents, actor, { title, text: '# Payment deadline\n' + line + '\nContact support for delivery questions.', publish: true })).status, 201);
+  assert.equal((await s.call(s.documents, actor, { title: 'Refund policy and return deadline',
+    text: 'Contact support for assistance with your delivery.', publish: true })).status, 201);
+  assert.equal((await s.call(s.documents, actor, { title: 'Refund and invoice timing',
+    text: 'Refund requests can still be made when invoices are due on the 20th. If your contract is due on the 20th, contact support before paying.',
+    publish: true })).status, 201);
+  for (const [question, applicable] of [
+    ['When is my invoice due?', true],
+    ['When is this invoice due?', true],
+    ['What is the payment deadline?', true],
+    ['Can I get a refund for this invoice?', false],
+    ['Can I get an invoice?', false],
+    ['Which invoices are due?', false],
+    ['Where is my invoice due?', false],
+    ['When is my contract due?', false],
+    ['What is the refund deadline?', false],
+  ] as const) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    const turn = (await s.adminTurns()).at(-1);
+    if (applicable) {
+      assert.equal(turn.answer, line);
+      assert.deepEqual(turn.sources.map((source: { title: string }) => source.title), [title]);
+    } else {
+      assert.match(turn.answer, /could not find enough information/);
+      assert.deepEqual(turn.sources, []);
+    }
+  }
+  const refundRule = 'Refund deadline: 30 days after delivery.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Returns guide', text: refundRule, publish: true })).status, 201);
+  await answerJob(await s.post('What is the refund deadline?'), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+  const turn = (await s.adminTurns()).at(-1);
+  assert.equal(turn.answer, refundRule);
+  assert.deepEqual(turn.sources.map((source: { title: string }) => source.title), ['Returns guide']);
+});
+
+test('英語の通常デモは対象を限定した期限と一般の請求期限を区別する', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/admin/bots/' + s.botId + '/chat-settings', actor,
+    { expectedVersion: 1, answerLanguage: 'en' })).status, 200);
+  const archived = 'Archived invoices are due on the 20th.';
+  const current = 'Current invoices are due on the 30th.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Invoice guide', text: archived + '\n' + current,
+    publish: true })).status, 201);
+  for (const [question, expected] of [['When is this invoice due?', current], ['When is my archived invoice due?', archived]]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, expected);
+    assert.deepEqual(turn.sources.map((source: { title: string }) => source.title), ['Invoice guide']);
+  }
+  assert.deepEqual(fixtureEnglishAnswer({
+    question: 'When is this invoice due?',
+    sources: [{ id: 'archived', title: 'Invoice guide', version: 1, text: archived }],
+  }), { kind: 'insufficient' });
+  const paymentDeadline = 'The invoice payment deadline is the 30th.';
+  assert.deepEqual(fixtureEnglishAnswer({
+    question: 'When is this invoice due?',
+    sources: [{ id: 'payment', title: 'Invoice guide', version: 1, text: paymentDeadline }],
+  }), { kind: 'answer', text: paymentDeadline, cited: ['payment'] });
+});
+
+test('英語の通常デモは見出しの対象と文末の適用条件に合う請求期限を選ぶ', async () => {
+  const s = await setup();
+  const archived = 'Invoices are due on the 20th.';
+  const current = 'Invoices are due on the 30th.';
+  const conditioned = 'Invoices are due on the 25th for prepaid accounts only.';
+  const text = '# Archived invoices\n' + archived + '\n\n# Current invoices\n' + conditioned + '\n' + current;
+  assert.equal((await s.call(s.documents, actor, { title: 'Invoice guide', text, publish: true })).status, 201);
+  for (const [question, expected, location] of [
+    ['When is this invoice due?', current, 'Current invoices'],
+    ['When is my archived invoice due?', archived, 'Archived invoices'],
+    ['When is my prepaid invoice due?', conditioned, 'Current invoices'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, expected, question);
+    assert.equal(turn.sources[0].location, location, question);
+  }
+});
+
+test('英語の通常デモは購読者限定の請求期限と一般の期限を区別する', async () => {
+  const s = await setup();
+  const subscriber = 'Invoices are due on the 20th for subscribers only.';
+  const prepaid = 'Invoices are due on the 25th for all prepaid accounts.';
+  const general = 'Invoices are due on the 30th.';
+  const text = ['# Invoices', subscriber, prepaid, general].join('\n');
+  assert.equal((await s.call(s.documents, actor, { title: 'Invoice guide', text, publish: true })).status, 201);
+  for (const [question, expected] of [
+    ['When is this invoice due?', general],
+    ['When is my subscriber invoice due?', subscriber],
+    ['When is my prepaid invoice due?', prepaid],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    assert.equal((await s.adminTurns()).at(-1).answer, expected, question);
+  }
+});
+
+test('英語の通常デモは一般のアカウント区分と全購読者向けの期限を区別する', async () => {
+  const general = 'Invoices are due on the 30th.';
+  for (const [heading, restricted] of [
+    ['All subscribers', 'Invoices are due on the 20th.'],
+    ['Accounts', 'Invoices are due on the 20th for all subscribers.'],
+    ['Accounts', 'Invoices are due on the 20th for every subscriber.'],
+  ]) {
+    const s = await setup();
+    const text = '# ' + heading + '\n## Invoices\n' + restricted + '\n\n# Accounts\n## Invoices\n' + general;
+    assert.equal((await s.call(s.documents, actor, { title: 'Guide', text, publish: true })).status, 201);
+    for (const [question, expected] of [
+      ['When is this invoice due?', general], ['When is my subscriber invoice due?', restricted],
+    ]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, expected, text);
+      assert.equal(turn.sources[0].location, (expected === general ? 'Accounts' : heading) + ' › Invoices');
+    }
+  }
+});
+
+test('英語の通常デモは単独見出しと括弧内の適用条件を照合する', async () => {
+  const general = 'Invoices are due on the 30th.';
+  for (const [heading, restriction, audience] of [
+    ['Business accounts', '', 'business account'],
+    ['All subscribers', '', 'subscriber'],
+    ['Invoices', ' (subscribers only)', 'subscriber'],
+    ['Invoices', ' (new subscribers only)', 'new subscriber'],
+  ]) {
+    const s = await setup();
+    const restricted = 'Invoices are due on the 20th' + restriction + '.';
+    const text = '# ' + heading + '\n' + restricted + '\n\n# Accounts\n## Invoices\n' + general;
+    assert.equal((await s.call(s.documents, actor, { title: 'Invoices', text, publish: true })).status, 201);
+    for (const [question, expected] of [
+      ['When is my invoice due?', general],
+      ['When is my ' + audience + ' invoice due?', restricted],
+    ]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer, expected, text);
+      assert.equal(turn.sources[0].location, expected === general ? 'Accounts › Invoices' : heading);
+    }
+  }
+});
+
+test('英語の通常デモは一般的な請求見出しと対象者を限定する見出しを区別する', async () => {
+  const s = await setup();
+  const restricted = 'Invoices are due on the 20th.', general = 'Invoices are due on the 30th.';
+  const text = '# Business account billing\n' + restricted + '\n\n# Account billing\n' + general;
+  assert.equal((await s.call(s.documents, actor, { title: 'Billing', text, publish: true })).status, 201);
+  for (const [question, answer] of [
+    ['When is my invoice due?', general], ['When is my business account invoice due?', restricted],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    assert.equal((await s.adminTurns()).at(-1).answer, answer);
+  }
+});
+
+test('英語の通常デモは全請求書・全利用者向けの補足があっても期限を返す', async () => {
+  for (const note of ['This deadline applies to every invoice we issue.', 'This deadline applies to all account holders.']) {
+    const s = await setup();
+    const text = 'Invoices are due on the 20th. ' + note;
+    assert.equal((await s.call(s.documents, actor, { title: 'Invoices', text, publish: true })).status, 201);
+    await answerJob(await s.post('When is my invoice due?'), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    assert.match((await s.adminTurns()).at(-1).answer, /^Invoices are due on the 20th\./u, note);
+  }
+});
+
+for (const note of ['This deadline applies to subscribers only.', 'It applies only to subscribers.']) {
+  test('英語の通常デモは直後の文で限定された請求期限を一般の回答に使わない ' + note, async () => {
+    const s = await setup();
+    const restricted = 'Invoices are due on the 20th. ' + note;
+    const general = 'Invoices are due on the 30th.';
+    const text = '# Invoices\n' + restricted + '\n\n# Invoices\n' + general + ' This offer applies to new members only.';
+    assert.equal((await s.call(s.documents, actor, { title: 'Invoices', text, publish: true })).status, 201);
+    for (const [question, answer] of [
+      ['When is my invoice due?', general], ['When is my subscriber invoice due?', restricted],
+    ]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      assert.equal((await s.adminTurns()).at(-1).answer, answer);
+    }
+  });
+}
+
+test('英語の通常デモは明示されたアカウント区分と連続する適用条件をすべて照合する', async () => {
+  for (const [note, audience] of [
+    ['This deadline applies to Standard account holders only.', 'Standard account holder'],
+    ['This deadline applies only to Standard or Express accounts.', 'Standard account'],
+    ['This deadline applies only to Standard or Express accounts.', 'Express account'],
+    ['This deadline applies only to subscribers or members.', 'member'],
+    ['This deadline applies only to subscribers or members.', 'subscriber'],
+    ['It applies only to regular accounts.', 'regular'],
+    ['This deadline applies to all account holders. It applies only to paper invoices.', 'paper'],
+  ]) {
+    const s = await setup();
+    const limited = 'Invoices are due on the 18th. ' + note, general = 'Invoices are due on the 28th.';
+    const text = '# Invoices\n' + limited + '\n\n# Invoices\n' + general;
+    assert.equal((await s.call(s.documents, actor, { title: 'Invoices', text, publish: true })).status, 201);
+    for (const [question, expected] of [['When is my invoice due?', general], ['When is my ' + audience + ' invoice due?', limited]]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      assert.equal((await s.adminTurns()).at(-1).answer, expected, question + ' ' + note);
+    }
+  }
+});
+
+test('英語の通常デモは複数の契約区分に共通の支払条件をどの区分にも適用する', async () => {
+  for (const [limited, condition] of [
+    ['Invoices are due on the 20th. This deadline applies only to Standard or Express accounts with automatic payments.', 'with automatic payments'],
+    ['Invoices are due on the 20th for Standard or Express accounts that use paper invoices.', 'with paper invoices'],
+  ]) {
+    const s = await setup();
+    const general = 'Invoices are due on the 30th.';
+    const text = '# Invoices\n' + limited + '\n\n# Invoice deadlines\n' + general;
+    assert.equal((await s.call(s.documents, actor, { title: 'Billing', text, publish: true })).status, 201);
+    for (const account of ['Standard', 'Express']) {
+      for (const suffix of ['', ' ' + condition]) {
+        const question = 'When is my ' + account + ' account invoice due' + suffix + '?';
+        await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+        const turn = (await s.adminTurns()).at(-1);
+        if (suffix) assert.equal(turn.answer, limited, question);
+        else assert.deepEqual(turn.sources, [], question);
+      }
+    }
+    await answerJob(await s.post('When is my invoice due?'), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    assert.equal((await s.adminTurns()).at(-1).answer, general);
+  }
+});
+
+test('英語の通常デモは契約区分と支払方法の選択肢を別々に照合する', async () => {
+  const s = await setup();
+  const restricted = 'Invoices are due on the 20th. This deadline applies only to Standard or Express accounts with automatic or scheduled payments.';
+  assert.equal((await s.call(s.documents, actor, { title: 'Billing', text: restricted, publish: true })).status, 201);
+  for (const account of ['Standard', 'Express', 'Other']) {
+    for (const method of ['', 'automatic', 'scheduled', 'cash']) {
+      const question = 'When is my ' + account + ' account invoice due' + (method ? ' with ' + method + ' payments' : '') + '?';
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      const turn = (await s.adminTurns()).at(-1);
+      assert.equal(turn.answer === restricted, account !== 'Other' && ['automatic', 'scheduled'].includes(method), question);
+    }
+  }
+});
+
+test('英語の通常デモは主語・見出し・注記にある契約区分を期限の条件に使う', async () => {
+  for (const [heading, restricted] of [
+    ['Invoices', 'Standard account invoices are due on the 20th.'],
+    ['Standard invoices', 'Invoices are due on the 20th.'],
+    ['Invoices', 'Invoices are due on the 20th. Standard accounts only.'],
+  ]) {
+    const s = await setup();
+    const general = 'Invoices are due on the 30th.';
+    const text = '# ' + heading + '\n' + restricted + '\n\n# Invoice deadlines\n' + general;
+    assert.equal((await s.call(s.documents, actor, { title: 'Invoices', text, publish: true })).status, 201);
+    for (const [question, expected] of [['When is my invoice due?', general], ['When is my Standard account invoice due?', restricted]]) {
+      await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+      assert.equal((await s.adminTurns()).at(-1).answer, expected, text);
+    }
+  }
+});
+
+test('英語の通常デモは請求期限に親見出しのアカウント区分を適用する', async () => {
+  const s = await setup();
+  const restricted = 'Invoices are due on the 20th.';
+  const general = 'Invoices are due on the 30th.';
+  const text = '# Business accounts\n\n## Invoices\n' + restricted + '\n\n# All accounts\n\n## Invoices\n' + general;
+  assert.equal((await s.call(s.documents, actor, { title: 'Billing guide', text, publish: true })).status, 201);
+  for (const [question, answer, location] of [
+    ['When is this invoice due?', general, 'All accounts › Invoices'],
+    ['When is my business invoice due?', restricted, 'Business accounts › Invoices'],
+    ['When is my business account invoice due?', restricted, 'Business accounts › Invoices'],
+  ]) {
+    await answerJob(await s.post(question), s.rpc, async (_, input) => fixtureEnglishAnswer(input), 'local-fixture');
+    const turn = (await s.adminTurns()).at(-1);
+    assert.equal(turn.answer, answer);
+    assert.equal(turn.sources[0].location, location);
+  }
+});
+
+test('E11: 資料詳細と回答の出典で、自動の本文ラベルだけを英語に切り替える', async () => {
+  const s = await setup();
+  const title = 'Guide';
+  const text = 'First paragraph.\n\n# 本文\nOriginal heading.\n\n## ヘッダー\nAnother paragraph.';
+  const { documentId } = await (await s.call(s.documents, actor, { title, text, publish: true })).json();
+  const doc = await (await s.call('/admin/bots/' + s.botId + '/documents/' + documentId, actor)).json();
+  assert.equal(doc.text, text);
+  assert.deepEqual(doc.sections.map((part: { location: string }) => sourceLocation('en', part)),
+    ['Body', '本文', '本文 › ヘッダー']);
+  await answerJob(await s.post('What does the guide say?'), s.rpc, async (_, input) => ({
+    kind: 'answer', text: 'First paragraph. Original heading. Another paragraph.',
+    cited: input.sources.filter(source => source.title === title).map(source => source.id),
+  }), 'fixed');
+  const turn = (await s.adminTurns()).at(-1);
+  assert.deepEqual(turn.sources.map((part: { location: string }) => sourceLocation('ja', part)).sort(),
+    ['本文', '本文', '本文 › ヘッダー']);
+  assert.deepEqual(turn.sources.map((part: { location: string }) => sourceLocation('en', part)).sort(),
+    ['Body', '本文', '本文 › ヘッダー']);
+  assert.deepEqual((await s.turns()).at(-1).sources, []);
+});
+
+test('E11: 更新前に受け付けた質問の言語と出典を保ち、自動と判別できる本文だけに英語表記を補う', async t => {
+  const previous = await localDatabase('202612100003_mixed_language_questions.sql');
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  const path = '/admin/bots/' + s.botId + '/chat-settings';
+  assert.equal((await s.call(path, actor, { expectedVersion: 1, answerLanguage: 'auto' })).status, 200);
+  for (const [title, text] of [['Plain', 'The status is ready.'], ['Heading', '# 本文\nThe status is ready.']]) {
+    assert.equal((await s.call(s.documents, actor, { title, text, publish: true })).status, 201);
+  }
+  await answerJob(await s.post('What is the status?'), s.rpc, async (_, input) => ({
+    kind: 'answer', text: 'The status is ready.',
+    cited: input.sources.filter(source => ['Plain', 'Heading'].includes(source.title)).map(source => source.id),
+  }), 'fixed');
+  const before = (await s.adminTurns()).at(-1);
+  assert.equal(before.sources.length, 2);
+  const job = await s.post('Microsoft Teams 設定方法');
+  const current = () => previous.db.query('select answer_language from cs_private.turns where id=$1', [job]);
+  const pinned = await current();
+  for (const migration of ['202612100004_question_context.sql', '202612100005_source_locations.sql']) {
+    await previous.db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'));
+  }
+  assert.deepEqual((await current()).rows, pinned.rows);
+  const after = (await s.adminTurns())[0];
+  assert.deepEqual(after.sources, before.sources.map((source: { title: string }) =>
+    source.title === 'Plain' ? { ...source, locationEn: 'Body' } : source));
+});
+
+test('E11: 移行前の本文に本や記号があっても、自動の本文と原文の見出しを区別する', async t => {
+  const previous = await localDatabase('202612100004_question_context.sql');
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  const samples = [
+    { title: 'Plain', text: '本サービスは荷物追跡に対応しています。', english: 'Body' },
+    { title: 'Plain ampersand', text: 'Billing & support are available.', english: 'Body' },
+    { title: 'ATX heading', text: '# **本文**\n荷物を追跡できます。', english: '本文' },
+    { title: 'Setext heading', text: '&#26412;文\n===\n荷物を追跡できます。', english: '本文' },
+    { title: 'BOM heading', text: '\ufeff# 本文\r\n\r\n荷物を追跡できます。', english: '本文' },
+    { title: 'BOM decorative image', text: '\ufeff# ![](logo.png)\n\nDelivery instructions.', english: 'Body' },
+    { title: 'BOM empty link', text: '\ufeff# [](guide.md "Guide") ###\n\nDelivery instructions.', english: 'Body' },
+    { title: 'BOM image with heading text', text: '\ufeff# ![本文](logo.png)\n\nDelivery instructions.', english: '本文' },
+    { title: 'Decorative image without BOM', text: '# ![](logo.png)\n\n本サービスのご案内です。', english: 'Body' },
+    { title: 'BOM image with parentheses in URL', text: '\ufeff# ![](logo(v2).png)\n\nDelivery instructions.', english: 'Body' },
+    { title: 'Authored title between decorations', text: '# ![](logo.png)本文![](icon(v2).png)\n\n本サービスのご案内です。', english: '本文' },
+    { title: 'Horizontal rule', text: '本サービスは荷物追跡に対応しています。\r\n\r\n---\r\n\r\n次の段落です。', english: 'Body' },
+  ];
+  const ids = new Map<string, string>();
+  for (const { title, text } of samples) {
+    const { documentId } = await (await s.call(s.documents, actor, { title, text, publish: true })).json();
+    ids.set(title, documentId);
+  }
+  await answerJob(await s.post('Where do I track my parcel?'), s.rpc, async (_, input) => ({
+    kind: 'answer', text: 'You can track your parcel.', cited: input.sources.filter(source => ids.has(source.title)).map(source => source.id),
+  }), 'fixed');
+  const before = (await s.adminTurns()).at(-1);
+  assert.equal(before.sources.length, samples.length);
+  for (const migration of ['202612100005_source_locations.sql', '202612100013_existing_body_locations.sql']) {
+    await previous.db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'));
+  }
+  const beforeRepair = (await s.adminTurns()).at(-1);
+  assert.equal(beforeRepair.sources.find((source: { title: string }) => source.title === 'BOM heading').locationEn, 'Body');
+  assert.equal(beforeRepair.sources.find((source: { title: string }) => source.title === 'BOM decorative image').locationEn, 'Body');
+  assert.equal(beforeRepair.sources.find((source: { title: string }) => source.title === 'Horizontal rule').locationEn, undefined);
+  await previous.db.exec(await readFile(new URL('../supabase/migrations/202612100016_legacy_location_boundaries.sql', import.meta.url), 'utf8'));
+  const afterRepair = (await s.adminTurns()).at(-1);
+  assert.equal(afterRepair.sources.find((source: { title: string }) => source.title === 'BOM decorative image').locationEn, undefined);
+  await previous.db.exec(await readFile(new URL('../supabase/migrations/202612100019_decorative_heading_locations.sql', import.meta.url), 'utf8'));
+  const afterDecorative = (await s.adminTurns()).at(-1);
+  for (const title of ['Decorative image without BOM', 'BOM image with parentheses in URL'])
+    assert.equal(afterDecorative.sources.find((source: { title: string }) => source.title === title).locationEn, undefined);
+  await previous.db.exec(await readFile(new URL('../supabase/migrations/202612100021_legacy_decorative_body.sql', import.meta.url), 'utf8'));
+  const after = (await s.adminTurns()).at(-1);
+  assert.equal(after.answer, before.answer);
+  for (const { title, text, english } of samples) {
+    const detail = await (await s.call('/admin/bots/' + s.botId + '/documents/' + ids.get(title), actor)).json();
+    assert.equal(detail.text, text);
+    assert.equal(sourceLocation('en', detail.sections[0]), english);
+    if (title === 'BOM heading') assert.equal(detail.sections[0].text, '荷物を追跡できます。');
+    const source = before.sources.find((item: { title: string }) => item.title === title);
+    assert.deepEqual(after.sources.find((item: { title: string }) => item.title === title),
+      english === 'Body' ? { ...source, locationEn: 'Body' } : source);
+  }
+});
+
+test('E11: 旧版の導入が後の見出しと同じ位置名でも自動の本文だけを英語化する', async t => {
+  const legacy = '202612100004_question_context.sql';
+  const previous = await localDatabase(legacy);
+  t.after(() => previous.db.close());
+  await previous.db.query('insert into auth.users values ($1)', [actor]);
+  const s = await setup(false, previous);
+  const body = '本サービスは荷物追跡に対応しています。';
+  const samples = [
+    { title: 'Decorative introduction', text: '\ufeff# ![](logo(v2).png)\r\n\r\n' + body + '\r\n\r\n## 追跡方法\r\n追跡ページを開きます。\r\n\r\n# 本文\r\n' + body,
+      original: ['本文', '追跡方法', '本文'], expected: ['Body', '追跡方法', '本文'] },
+    { title: 'Plain introduction', text: '本' + '案内です。'.repeat(820) + '\n\n本文\n===\n' + body,
+      original: ['本文', '本文', '本文'], expected: ['Body', 'Body', '本文'] },
+    { title: 'Code fence in introduction', text: body + '\n\n~~~sh\n# Print settings\nshow-settings\n~~~\n\n## 利用法\n設定を開きます。',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Different fence markers', text: body + '\n\n````sh\n~~~\n```\n# Hidden heading\n`````\n\n本文\n===\n設定を開きます。',
+      original: ['本文', '本文'], expected: ['Body', '本文'] },
+    { title: 'Reference image introduction', text: '# ![][ Logo ]\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]: ./logo.png',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Reference image before a single section', text: '# ![][logo]\n\n' + body + '\n\n[logo]: ./logo.png',
+      original: ['本文'], expected: ['Body'] },
+    { title: 'Multiple reference images', text: '# ![][logo] ![][Banner image]\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]: ./logo.png\n[banner image]: ./banner.png',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Multiline reference definition', text: '# ![][logo]\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]:\n  ./logo.png',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Setext decoration with indented definition', text: '![][logo] ![][banner]\n===\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]:\n\t./logo.png\n[banner]:\n    ./banner.png',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Indented code in introduction', text: body + '\n\n    # Example\n\n## 利用法\n設定を開きます。',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Hidden heading before real heading', text: body + '\n\n<!--\n# Hidden heading\n~~~\n-->\n\n# 本文\n設定を開きます。',
+      original: ['本文', '本文'], expected: ['Body', '本文'] },
+    { title: 'Heading inside a list item', text: body + '\n\n- Example\n  # Template\n  show settings\n\n## 利用法\n設定を開きます。',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Heading inside an HTML block', text: body + '\n\n<pre>\n# Template\nshow settings\n</pre>\n\n# 本文\n設定を開きます。',
+      original: ['本文', '本文'], expected: ['Body', '本文'] },
+    { title: 'Consecutive decorative headings', text: '# ![][logo]\n\n## ![][banner]\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]: ./logo.png\n[banner]: ./banner.png',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'Empty decorative section', text: '# ![](logo.png)\n\n# ![](banner.png)\n\n' + body + '\n\n# 本文\n設定を開きます。',
+      original: ['本文', '本文', '本文'], expected: ['Body', 'Body', '本文'] },
+    { title: 'Decoration resets a former heading', text: '# 利用方法\n最初の説明です。\n\n# ![](banner.png)\n画像の後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法', '本文', '本文'], expected: ['利用方法', 'Body', '本文'] },
+    { title: 'Linked image resets a former heading', text: '# 利用方法\n最初の説明です。\n\n# [![](banner.png)](/help)\n画像の後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法', '本文', '本文'], expected: ['利用方法', 'Body', '本文'] },
+    { title: 'Linked image with alt text', text: '# 利用方法\n最初の説明です。\n\n# [![本文](banner.png)](/help)\n画像の後の説明です。',
+      original: ['利用方法', '本文'], expected: ['利用方法', '本文'] },
+    ...['# [**![](banner.png)**](/help)', '# *[![](banner.png)](/help)*', '[\n![](banner.png)\n](/help)\n====',
+      '# [![](banner.png)](/help)', '# [**![](one.png) ![](two.png)**](/help)',
+      '# [**_![](banner.png)_**](/help)', '# [![&nbsp;](banner.png)](/help)'].map((heading, index) => ({
+      title: 'Formatted linked image ' + index,
+      text: '# 利用方法\n' + (index === 3 ? '\u00a0' : '') + '最初の説明です。\n\n' + heading +
+        '\n画像の後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法', '本文', '本文'], expected: ['利用方法', 'Body', '本文'],
+    })),
+    { title: 'Two linked images with an authored label', text: '# 利用方法\n最初の説明です。\n\n# [**![本文](one.png) ![](two.png)**](/help)\n画像の後の説明です。',
+      original: ['利用方法', '本文'], expected: ['利用方法', '本文'] },
+    ...['\u00a0', '\u3000', '\u202f'].map((space, index) => ({
+      title: 'Trailing whitespace ' + index,
+      text: '# 利用方法\n前の本文です。' + space + '\n\n# [**![](one.png) ![](two.png)**](/help)\n画像後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法', '本文', '本文'], expected: ['利用方法', 'Body', '本文'],
+    })),
+    { title: 'Whitespace in alt text', text: '# 利用方法\n前の本文です。\n\n# [**![　](one.png) ![](two.png)**](/help)\n画像後の説明です。',
+      original: ['利用方法', '本文'], expected: ['利用方法', 'Body'] },
+    { title: 'Formatted linked image with alt text', text: '# 利用方法\n最初の説明です。\n\n# [**![本文](banner.png)**](/help)\n画像の後の説明です。',
+      original: ['利用方法', '本文'], expected: ['利用方法', '本文'] },
+    { title: 'Rule directly after a list', text: '# 利用方法\n- アプリを開く\n---\n設定方法の説明です。\n\n# ![](banner.png)\n画像後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法', '本文', '本文'], expected: ['利用方法', 'Body', '本文'] },
+    { title: 'Multiline Setext heading', text: '利用方法の\n共通手順\n===\n最初の説明です。\n\n# ![](banner.png)\n画像後の説明です。\n\n# 本文\n原文の見出しです。',
+      original: ['利用方法の\n共通手順', '本文', '本文'], expected: ['利用方法の\n共通手順', 'Body', '本文'] },
+    { title: 'Decoration keeps an authored ancestor', text: '# 本文\n最初の説明です。\n\n## ![](banner.png)\n親見出しの説明です。\n\n![](logo.png)\n===\n自動の本文です。',
+      original: ['本文', '本文', '本文'], expected: ['本文', '本文', 'Body'] },
+    { title: 'Introduction on both sides of decoration', text: '[logo]: ./logo.png\n\n# ![][logo]\n\n' + body + '\n\n## 利用法\n設定を開きます。',
+      original: ['本文', '本文', '利用法'], expected: ['Body', 'Body', '利用法'] },
+    { title: 'Inline image after blank line', text: '\n\n# ![](logo.png)\n\n' + body + '\n\n## 利用法\n設定を開きます。',
+      original: ['本文', '利用法'], expected: ['Body', '利用法'] },
+    { title: 'One missing reference', text: '# ![][logo] ![][missing]\n\n' + body + '\n\n[logo]: ./logo.png',
+      original: ['![][missing]'], expected: ['![][missing]'] },
+    { title: 'Authored Setext body label', text: '本文\n===\n本文\n\n<!--\n# Hidden\n-->',
+      original: ['本文'], expected: ['本文'] },
+    { title: 'Reference image with alt text', text: '# ![本文][logo]\n\n' + body + '\n\n## 利用法\n設定を開きます。\n\n[logo]: ./logo.png',
+      original: ['本文', '本文 › 利用法'], expected: ['本文', '本文 › 利用法'] },
+    { title: 'Authored body label', text: '# 本文\n' + body + '\n\n# 追跡方法\n追跡ページを開きます。',
+      original: ['本文', '追跡方法'], expected: ['本文', '追跡方法'] },
+  ];
+  const ids = new Map<string, string>();
+  for (const sample of samples) {
+    const res = await s.call(s.documents, actor, { title: sample.title, text: sample.text, publish: true });
+    assert.equal(res.status, 201);
+    ids.set(sample.title, (await res.json()).documentId);
+  }
+  await answerJob(await s.post('荷物の追跡方法は？'), s.rpc, async (_, input) => ({
+    kind: 'answer', text: '追跡ページを開きます。', cited: input.sources.filter(source => ids.has(source.title)).map(source => source.id),
+  }), 'fixed');
+  const before = (await s.adminTurns()).at(-1);
+  const migrations = new URL('../supabase/migrations/', import.meta.url);
+  const expected = new Map<string, string>();
+  for (const sample of samples) {
+    const { rows } = await previous.db.query<{ id: string; position: number }>(
+      'select id,position from cs_private.sections where document_id=$1 order by position', [ids.get(sample.title)]);
+    assert.equal(rows.length, sample.expected.length);
+    for (const row of rows) expected.set(row.id, sample.expected[row.position - 1]);
+  }
+  for (const filename of (await readdir(migrations)).filter(name => name.endsWith('.sql') && name > legacy).sort()) {
+    await previous.db.exec(await readFile(new URL(filename, migrations), 'utf8'));
+  }
+  const after = (await s.adminTurns()).at(-1);
+  assert.equal(after.answer, before.answer);
+  assert.deepEqual(after.sources, before.sources.map((source: { sectionId: string }) =>
+    expected.get(source.sectionId) === 'Body' ? { ...source, locationEn: 'Body' } : source));
+  for (const sample of samples) {
+    const detail = await (await s.call('/admin/bots/' + s.botId + '/documents/' + ids.get(sample.title), actor)).json();
+    assert.equal(detail.text, sample.text);
+    assert.deepEqual(detail.sections.map((section: { location: string }) => section.location), sample.original);
+    assert.deepEqual(detail.sections.map((section: { location: string }) => sourceLocation('en', section)), sample.expected);
+  }
+});

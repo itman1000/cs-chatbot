@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFixture } from './support/fixture-file.ts';
 import { test } from 'node:test';
+import { sourceLocation } from '../app/messages.ts';
 import { extractSections } from '../workers/ingest/ingest.ts';
 import { imageOcr } from '../workers/ingest/image.ts';
 
 const image = imageOcr({ OPENAI_API_KEY: 'test' });
-const fixture = (ext: string) => readFile(new URL('./fixtures/通知設定.' + ext, import.meta.url));
+const fixture = (ext: string) => readFixture('通知設定.' + ext);
 function reply(result: unknown, status = 'completed') {
   return Response.json({
     status,
@@ -21,8 +22,8 @@ function reply(result: unknown, status = 'completed') {
 
 test('PNG・JPEG・WebPの実バイトを対応する形式で送り、ボタンと位置を節として保持する', async (t) => {
   const sections = [
-    { location: '配送メールの行', text: '右に「受け取る」' },
-    { location: '画面右下', text: '「変更を保存」ボタン' },
+    { location: '一覧の上部', locationEn: 'Top of the list', label: '配送メール', text: '右に「受け取る」' },
+    { location: '画面右下', locationEn: 'Bottom right', label: '変更を保存', text: '「変更を保存」ボタン' },
   ];
   const requests: { type: string; image_url: string }[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
@@ -38,10 +39,10 @@ test('PNG・JPEG・WebPの実バイトを対応する形式で送り、ボタン
     ['webp', 'image/webp'],
   ]) {
     const bytes = await fixture(ext);
-    assert.deepEqual(
-      await extractSections(bytes, ext === 'jpg' ? '案内.JPEG' : '案内.' + ext, { image }),
-      sections,
-    );
+    const parts = await extractSections(bytes, ext === 'jpg' ? '案内.JPEG' : '案内.' + ext, { image });
+    assert.deepEqual(parts.map(part => sourceLocation('ja', part)), ['一覧の上部 › 配送メール', '画面右下 › 変更を保存']);
+    assert.deepEqual(parts.map(part => sourceLocation('en', part)), ['Top of the list › 配送メール', 'Bottom right › 変更を保存']);
+    assert.deepEqual(parts.map(part => part.text), sections.map(section => section.text));
     const request = requests.pop()!;
     assert.equal(request.type, 'input_image');
     assert.equal(request.image_url, 'data:' + mime + ';base64,' + bytes.toString('base64'));

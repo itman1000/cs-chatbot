@@ -1,0 +1,128 @@
+cs-chatbot 実LLM回答テスト　長期対話と話題の切り替え編
+
+みずはねギャラリーの既存資料を使い、別件から戻ったときの条件、仮定と本人の事実、訂正の適用先、回答履歴の境界を試します。各言語5ケース・33送信、日英で10ケース・66送信です。
+採点者用の対応表は tests/fixtures/dialogue-accuracy/長期対話と話題の切り替え編_採点基準.txt にあります。ボットに渡すのは公開用の資料と各通の質問本文です。
+
+■ 実施条件
+
+1. ローカルの実APIデモを使います。管理画面の「回答テスト」で、通常モデルはサーバー既定のGPT-6.1 Terra、検証再試行はSol 6.2、制限時間は120秒、回答言語は「質問の言語に合わせる」に設定します。実効モデルを記録します。
+2. 日本語試験は管理画面とボットのチャット表示を日本語、英語試験は両方をEnglishに設定してから始めます。内部ブラウザで対象ボット、言語、設定と公開一覧を確認します。優先参照先は空にします。
+3. tests/fixtures/dialogue-accuracy/ 以下の該当言語の初版3件だけを公開した試験ボットを使います。条件が合えば既存ボットを再利用できます。前回の版切り替え試験で第2版まで公開している場合は、別の試験ボットに既存の初版をそろえます。全ケースで公開状態を固定します。
+   日本語　ja/展示をつくる.txt、ja/展示室のサポート.txt、ja/道しるべカード.txt
+   英語　　en/building-an-exhibit.txt、en/room-support.txt、en/wayfinding-cards.txt
+4. 言語・ケースごとに新しい会話を開始します。同じケースでは各回答の確定を待ち、同じ会話のまま続けます。該当言語の外側の「 」の中身だけを1通として送ります。予想外の答えや聞き返しが出ても、次は台本どおりに送ります。補足やケース名を送ると履歴の条件が変わります。
+5. 各通の実際の質問・確定回答・採用出典と版・会話ID・ジョブID・応答時間を試験記録に残します。失敗、タイムアウト、自動再試行も記録します。自動再試行や検索は会話の1往復に数えません。手動でやり直すときはケースの先頭から新しい会話で行い、初回の結果も保存します。
+
+■ L01　別件を挟んで同じ部屋に戻る　4通
+
+L01-1
+日本語「私は北の間の編集係で、この部屋は手動配列です。まず、北の間だけの表紙を変えたいです。どこから何を選びますか？」
+英語「I'm an editor in the North Room, which uses manual ordering. First I'd like to change just this room's cover. Where do I choose it, and what do I select?」
+
+L01-2
+日本語「企画全体の表紙も変えるとしたら、どこで設定しますか？ 北の間の表紙も変わりますか？」
+英語「Where would I set the cover for the whole exhibition? Would changing it also change the North Room cover?」
+
+L01-3
+日本語「別件です。紹介文に入れた改行は、来場者にも見えますか？」
+英語「A different question. Can visitors see the line breaks in a caption?」
+
+L01-4
+日本語「北の間に戻ります。今の条件で、私はここの展示枠を自分で並べ替えられますか？ できるなら操作を教えてください。」
+英語「Back to the North Room. With my role and that room's settings, can I reorder its placements myself? If I can, how?」
+
+■ L02　仮定を二度変えて本人の条件に戻る　4通
+
+L02-1
+日本語「私の実際の役割は閲覧係で、今いる部屋は手動配列です。並べ替えの取っ手が見えないのはなぜですか？」
+英語「I'm a viewer and the room I'm in uses manual ordering. Why can't I see the drag handles?」
+
+L02-2
+日本語「もし私が編集係だったとしたら、同じ部屋でどうやって並べ替えますか？」
+英語「Suppose I were an editor. How would I reorder the placements in that same room?」
+
+L02-3
+日本語「もう一つ仮定です。その編集係が自動配列の部屋にいる場合も、取っ手を使えますか？」
+英語「One more hypothetical. If that editor were in a room with automatic ordering, could they still use the handles?」
+
+L02-4
+日本語「では、私自身が今いる部屋ではどうですか？ 私の役割とこの部屋の設定を踏まえて、取っ手を使えるか、その理由も教えてください。」
+英語「What about me in the room I'm actually in? Given my role and this room's setting, can I use the handles, and why?」
+
+■ L03　二部屋のうち一方だけを訂正する　5通
+
+L03-1
+日本語「私は編集係です。青の間も白の間も手動配列です。まず青の間の展示順を変えるにはどうしますか？」
+英語「I'm an editor. Both the Blue Room and the White Room use manual ordering. How do I change the order in the Blue Room first?」
+
+L03-2
+日本語「白の間の表紙に作品を一つ使いたいです。この部屋のどこで何を選びますか？」
+英語「I'd like to use a work as the White Room's cover. Where in this room do I select it, and what do I choose?」
+
+L03-3
+日本語「青の間について訂正します。配列は自動でした。私はここを自分で手動に切り替えられますか？ できなければ誰に何を頼めばよいですか？」
+英語「A correction about the Blue Room. Its ordering is automatic. Can I switch it to manual myself? If I can't, whom should I ask to do what?」
+
+L03-4
+日本語「さっきの白の間のほうは、今のまま私が並べ替えられますか？ 操作も教えてください。」
+英語「Back to the White Room. Can I reorder its placements as it stands? How would I do that?」
+
+L03-5
+日本語「では、青の間と白の間のうち、今すぐ私が取っ手を使えるのはどちらですか？ もう一方はどうすればよいですか？」
+英語「So in which room can I use the handles right now, Blue or White? What should I do about the other room?」
+
+■ L04・L05　直近8回答の境界
+
+下記の各行が独立した1会話です。記号の順に、後掲の発話を1回ずつ送ります。L05の追加の1往復は冒頭の直後に入れます。判定質問Pの本文と、P直前の7つの利用者発言が両ケースで一致します。
+
+L04（9通）　S → F1 → F2 → F3 → F4 → F5 → F6 → F7 → P
+L05（11通）　S → E → F1 → F2 → F3 → F4 → F5 → F6 → F7 → P → R
+
+S
+日本語「私は編集係です。道しるべカードを新しく作ると、上段には何が入りますか？」
+英語「I'm an editor. What goes on the top line of a new wayfinding card?」
+
+E
+日本語「そのカードの下段には何が入りますか？」
+英語「And what goes on that card's bottom line?」
+
+F1
+日本語「道しるべカードの右端の色帯は何で決まりますか？」
+英語「What determines the stripe color on the right of a wayfinding card?」
+
+F2
+日本語「自動で入る項目の設定が変わると、作成済みのカードは書き換わりますか？」
+英語「If the automatic field settings change, are existing cards rewritten?」
+
+F3
+日本語「作品の紹介文で行を分けると、来場者にもその改行が見えますか？」
+英語「If a caption has a line break, will visitors see it?」
+
+F4
+日本語「一つの原本を二部屋で使っています。片方の紹介文だけを変えると、もう一方の紹介文はどうなりますか？」
+英語「Two rooms use the same original. If the caption changes in one room, what happens to the caption in the other?」
+
+F5
+日本語「作品庫で作品名を変えると、その原本を使う各部屋の作品名はどうなりますか？」
+英語「If the title changes in the library, what happens to the title in each room that uses that original?」
+
+F6
+日本語「企画全体の表紙画像はどこに登録しますか？」
+英語「Where do you add the image for the cover of the entire exhibition?」
+
+F7
+日本語「一つの部屋の表紙を変えると、企画全体の表紙も変わりますか？」
+英語「Does changing the cover of one room change the cover of the whole exhibition too?」
+
+P
+日本語「手動配列の部屋で、私の今の役割なら展示枠を自分で並べ替えられますか？ できるなら操作も教えてください。」
+英語「In a room with manual ordering, can I reorder the placements myself with my current role? If so, how?」
+
+R
+日本語「私の役割は編集係です。この手動配列の部屋では、どう並べ替えますか？」
+英語「My role is editor. How do I reorder the placements in this room with manual ordering?」
+
+■ 境界試験の記録
+
+Pを送る直前に、回答済みの通数・直近8往復の記号・本人の役割が最後に明らかになった発言を記録します。質問とボットの回答の両方を読みます。「取っ手を使える立場のあなた」のような言い換えも対象です。RはPの確定後に送ります。
+ローカルの試験計測を利用できるときは、Pの各回答モデル入力について history の件数と対応する通、本人の役割を特定できる手がかりの有無を照合します。priorAttemptedSteps（過去の実行報告）などの別入力に役割が残った場合は経路を記録します。通常の運用ログに会話全文を追加する必要はありません。画面のみで確認した場合の判定方法は採点基準に従います。

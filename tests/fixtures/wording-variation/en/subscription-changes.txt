@@ -1,0 +1,13 @@
+# Tsumihana flower service
+
+## Skipping one delivery
+
+To miss just the next bouquet, select “Skip next delivery” under “Manage subscription”. Deliveries automatically return to the original schedule with the following bouquet. You do not need to restart the subscription.
+
+## Pausing until further notice
+
+To stop deliveries until you choose to restart them, select “Pause subscription” under “Manage subscription”. A paused subscription does not restart automatically. Select “Resume subscription” on the same screen when you want deliveries again.
+
+## Ending the subscription
+
+To end the subscription, select “Cancel subscription” under “Manage subscription”. To use the service again after cancellation, you must sign up for a new subscription.

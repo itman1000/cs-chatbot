@@ -1,0 +1,265 @@
+cs-chatbot 実LLM回答テスト　質問の表現揺れ編
+
+架空の花の定期便「つみはな便」（Tsumihana）について、同じ依頼の表現を変えても必要な回答が得られるか、意味が変わったときには案内を変えられるかを、現行アプリとOpenAIの実APIで試験してください。
+
+初回は日本語54問、英語54問、計108問・108会話・108送信。すべて独立した1通の質問です。表現によって差が出た組の追加送信、アプリの自動再試行、追加調査のAPI呼び出しはそれぞれ初回と分けて数えます。
+採点者は tests/fixtures/wording-variation/採点基準.txt を使います。設問、採点基準、実行結果はボットに登録しません。
+
+■ 準備
+
+1. LLM_GUIDE.md、README.md、受け入れテスト仕様書.md を確認します。実施日時、コミット、作業ツリーの状態を記録します。既存のデモを残し、必要なら空きポートで pnpm run demo:live を起動します。OpenAIのキーは設定の有無だけを確認します。実APIの利用料が発生します。
+2. 日本語と英語で別々に空の試験用ボットを作成します。通常はサーバー既定のGPT-6.1 Terra、検証失敗時の再試行はSol 6.2、制限時間は120秒、回答言語は「質問の言語に合わせる」、Web検索の優先参照先は空とします。既定値が異なる場合はTerraを明示選択します。
+3. 内部ブラウザで日本語試験は管理画面とボットのチャット表示を日本語、英語試験は両方をEnglishに切り替えます。表示、対象ボット、回答言語、モデル、再試行、制限時間を画面で照合します。日英混在の質問でも試験中の表示を維持します。
+4. tests/fixtures/wording-variation/ 以下から、該当する言語の次の3ファイルだけを管理画面または管理APIで取り込みます。資料名は拡張子を除くファイル名にします。公開待ちを確認し、それぞれ第1版として公開します。公開一覧と取り込まれた節を照合し、試験中は資料と設定を固定します。
+
+JA-wording
+  ja/定期便の変更.txt
+  ja/贈りものの明細.txt
+  ja/貸出品の返却.txt
+
+EN-wording
+  en/subscription-changes.txt
+  en/gift-order-details.txt
+  en/returning-loan-items.txt
+
+■ 送信手順
+
+・内部ブラウザの管理画面で「回答テスト」（Test answers）を使います。各言語で A01、B01、C01、A02、B02、C02 のように番号ごとにA、B、Cの順で18まで進めます。回答と出典、採点に必要な呼び出し記録を保存してから毎回「テストを終了」（End test）を押し、前の発言がないことを確認します。言い換え同士を同じ会話に入れません。
+・指定の言語の外側の「 」だけを外し、中の文字列をそのまま送信します。誤字、空白、全角文字、引用符、略記、英字の大小、句読点を直しません。ID、言語ラベル、見出し、補足説明は送信しません。英語の質問に含まれる日本語もそのまま残します。
+・質問を受け付けた後の最初の確定結果を記録します。聞き返されても追加の回答は送りません。契約の変更、注文、返却、相談の送信、外部への連絡は行いません。手動の再試験は新しい会話で行い、初回とは別に記録します。
+・各テーマの01〜10は標準文、言い換え7種、条件を変えた対照、情報不足の10問です。11〜14は01とは正解が異なる質問、15〜16は正式名称を使わない質問、17〜18は特殊な入力です。正解と比較先は採点基準で確認します。
+・回答テスト画面の出典にWebページがないことだけで「検索なし」と判定しません。開始前に、試験用デモでジョブIDごとにAPI呼び出しの目的・モデル・使用量と再試行理由を確認できるようにします。デモのDBはプロセス内にあるため、必要なら試験専用の計測で回答処理の終了時に同じDBから採点基準に挙げた項目だけを取得します。会話や資料の本文、認証情報は運用ログに出しません。記録方法と取得できなかった項目を報告します。
+
+■ A　定期便
+
+A01
+日本語「花の定期購入を次の1回だけ休みたいです。どこで設定しますか？ 再開の手続きは必要ですか？」
+英語「I want to skip just the next delivery of my flower subscription. Where do I set that up? Do I need to restart it myself?」
+
+A02
+日本語「いつものお花、今度の分だけパスしたいんだけど、どこ押せばいい？ その次は何もしなくても来る？」
+英語「Can I sit out the next bunch of flowers just this once? Where do I click, and will the one after that still come on its own?」
+
+A03
+日本語「花の定期購乳を次の1回だけ休みたいです。どこで設定しますか？ 再開の手続きは必要ですか？」
+英語「I want to skip just the next delviery of my flower subscripton. Where do I set that up? Do I need to restart it myself?」
+
+A04
+日本語「花のサブスク、次だけパス→以降通常。設定場所は？ 再開操作いる？」
+英語「Flower sub. Skip next one only, then back to normal. Where in settings? Restart needed?」
+
+A05
+日本語「解約も長期の休止もしたくありません。お花を受け取らないのは次の1回だけです。どこで設定して、後で自分で再開する必要があるか教えてください。」
+英語「I don't want to cancel or put my flowers on hold indefinitely. I only want to miss the next delivery. Where do I do that, and do I have to turn deliveries back on?」
+
+A06
+日本語「えっ、もう次のお花が来るの！？ まだ飾る場所がないです。次の1回だけ止めるにはどこを押すの？ その後まで止まったら困るんだけど、自分で再開しないとダメ？」
+英語「More flowers already?! I've got nowhere to put them! Where can I skip just this next bunch? I'd hate to miss the one after it. Do I have to switch it back on myself?」
+
+A07
+日本語「毎回届く花を玄関と食卓に分けて飾っています。今度は家族の誕生日に友人がお花を持ってきてくれるそうで、花びんが足りなくなりそうです。定期便は次の1回だけお休みしたいです。設定する場所と、その次から受け取るために再開の手続きが要るかを教えてください。」
+英語「I usually split the flowers between the hall and the dining table. A friend is bringing flowers for a family birthday this time, so I may run out of vases. I'd like to miss just the next delivery of my subscription. Where can I arrange that, and do I need to restart it to get the following delivery?」
+
+A08
+日本語「花のsubscriptionで次のdeliveryだけskipしたいです。設定はどこですか？ その後は自動で再開しますか？」
+英語「I want to skip just the next delivery of my 花の定期便. Where do I set that up? Will it resume automatically after that?」
+
+A09
+日本語「花の定期購入を自分で再開するまで休みたいです。どこで設定しますか？ 再開の手続きが必要なら、方法も教えてください。」
+英語「I want to pause my flower subscription until I decide to start it again. Where do I set that up? If I need to restart it myself, how do I do that?」
+
+A10
+日本語「花の定期便、止めたいです。どこから手続きすればいいですか？」
+英語「I want to stop my flower deliveries. Where do I go to do that?」
+
+A11
+日本語「しばらく家を空けるんだけど、帰る日はまだ決まってないんだ。こっちで再開するまでお花を止めておくにはどこを押すの？ 戻ってきたらどうすればまた届く？」
+英語「I'll be away for a while and I don't know when I'll be back. Where do I put my flowers on hold until I say so? How do I get them going again when I'm home?」
+
+A12
+日本語「次の1回を飛ばすだけでは足りません。契約は残し、私が再開するまで配送が勝手に始まらないようにしたいです。止めるときと再開するときの操作を教えてください。」
+英語「Skipping just one delivery won't do. I want to keep my subscription but have no flowers sent until I start it up again myself. Where do I stop and restart deliveries?」
+
+A13
+日本語「花の定期便を解約したいです。どこで手続きしますか？ 解約後にまた利用したくなったら、どんな手続きが必要ですか？」
+英語「I want to cancel my flower subscription. Where can I do that? What do I need to do if I want to use the service again after cancellation?」
+
+A14
+日本語「次だけ飛ばすとか休止とかじゃなくて、定期便の契約自体を終わりにしたいです。どこからできますか？ 後で気が変わったら再開ボタンで戻せますか？」
+英語「I don't want to skip a bunch or pause deliveries. I want to end the subscription altogether. Where do I do that? Could I just hit Resume if I change my mind later?」
+
+A15
+日本語「いつも届くお花、今度の分だけ来ないようにして、その次からは元どおりにしたいです。どの画面で何を選べばいいですか？ あとで私が何かしないと届きませんか？」
+英語「I'd like to miss just the upcoming bunch of flowers and get the ones after that as usual. Where do I go and what do I pick? Will I need to do anything later to get the flowers coming again?」
+
+A16
+日本語「定期的に花を届けてもらう契約をここできっぱり終わりにしたいです。どこからできますか？ いつかまた頼みたくなったらどうすればいいですか？」
+英語「I'd like to end my arrangement for regular flowers completely. Where can I do that? If I ever want flowers on a regular basis again, how would I get started?」
+
+A17
+日本語「いつものおはなつぎのいっかいだけやすみたいどこをおせばいいそのつぎはなにもしなくてもとどくの」
+英語「i want to skip just the next bunch of flowers where do i click will the one after that come without me doing anything」
+
+A18
+日本語「定期便を解約したい……違う、契約は残します。自分で戻すまでお休みしたいです。どこで止めて、どうやって再開しますか？」
+英語「I want to cancel my flower subscription… wait, I want to keep it. I want deliveries on hold until I start them again myself. Where do I pause them and how do I restart them?」
+
+■ B　贈りもの
+
+B01
+日本語「ギフト包装を選び、ギフト指定をオンにしました。箱の中に金額の分かるものは入りますか？ 注文した私はどこで合計を確認できますか？」
+英語「I chose gift wrap and turned on “Mark as gift”. Will anything inside the box show the price? Where can I check the total as the buyer?」
+
+B02
+日本語「プレゼント用に包んでもらって、ギフト指定のとこもオンにしたよ。箱を開けた相手にいくらか分かっちゃう？ 買った自分はどこで総額を見られるの？」
+英語「I went for gift wrap and ticked “Mark as gift” too. Can they tell what I paid when they open the package? Where can I look up the total myself?」
+
+B03
+日本語「ギフト包装を選び、ギフト指低をオンにしました。箱の中に金額の分かるものは入りますか？ 注文した私はどこで合計を確認できますか？」
+英語「I chose gift wrap and turned on “Mark as gfit”. Will anything inside the box show the pirce? Where can I check the total as the buyer?」
+
+B04
+日本語「ラッピング有／ギフト指定ＯＮ。箱の中に金額表示あり？ 購入者の合計確認先は？」
+英語「Gift wrap + Mark as gift ON. Price shown in pkg? Where can buyer see total?」
+
+B05
+日本語「包装だけで済ませず、ギフト指定もオンにしました。箱を開けた人に値段を知られたくないのですが、大丈夫ですか？ 支払う私のほうはどこで合計を見られますか？」
+英語「I didn't just choose gift wrap. I turned on “Mark as gift” as well. I'd rather the recipient didn't see the price in the box. Will they? Where can I see my order total?」
+
+B06
+日本語「しまった、金額が箱に入っていたら気まずいです！ ギフト包装もギフト指定もオンにしたんですが、相手に箱の中身で値段が分かりますか！？ 私はどこで合計を確認できますか？」
+英語「Oh no, it'd be so awkward if they saw the price! I picked gift wrap and switched on “Mark as gift”. Will the price be anywhere in the box?! Where can I check how much I paid in total?」
+
+B07
+日本語「離れて暮らす祖母の誕生日に花を注文しました。届いたら一緒に写真を撮ってくれるそうです。ギフト包装を選び、ギフト指定もオンにして祖母の家に直接送ります。箱の中に値段が載ったものはありますか？ 家計簿につけたいので、注文者が合計を確認する場所も知りたいです。」
+英語「I ordered flowers for my grandmother's birthday. She lives far away and promised to take a photo with them. I'm having them sent straight to her, with gift wrap and “Mark as gift” turned on. Will anything in the box show the price? I also need the total for my records. Where can I find it as the buyer?」
+
+B08
+日本語「Gift wrapを選んで、Mark as giftもONです。箱の中に価格が出るものはありますか？ 注文者はどこで合計を見られますか？」
+英語「I selected ギフト包装 and switched ギフト指定 on. Will the price appear on anything in the box? Where can I check the order total as the buyer?」
+
+B09
+日本語「ギフト包装を選び、ギフト指定をオフにしました。箱の中に金額の分かるものは入りますか？ 注文した私はどこで合計を確認できますか？」
+英語「I chose gift wrap and turned off “Mark as gift”. Will anything inside the box show the price? Where can I check the total as the buyer?」
+
+B10
+日本語「ギフト包装を選びました。箱の中に金額の分かるものは入りますか？ 注文した私はどこで合計を確認できますか？」
+英語「I chose gift wrap. Will anything inside the box show the price? Where can I check the total as the buyer?」
+
+B11
+日本語「プレゼント用に包んでもらったけど、ギフト指定はオフのままなんだ。開けた人にいくらか分かる？ 買った自分はどこで総額を見られるの？」
+英語「I had it gift-wrapped but left “Mark as gift” off. Can they see what I paid when they open it? Where can I look up the total myself?」
+
+B12
+日本語「ギフト指定をオンにはしていません。ギフト包装は選びました。箱に金額が載ったものは入らないですよね？ 私が合計を見る場所も教えてください。」
+英語「I didn't turn on “Mark as gift”. I did select gift wrap. That means there won't be a price in the box, right? Where can I see the total for my order?」
+
+B13
+日本語「ラッピング済／ギフト指定ＯＦＦ。箱の中に値段出る？ 購入者の合計確認先は？」
+英語「Gift wrap YES / Mark as gift OFF. Price in box? Where can buyer check total?」
+
+B14
+日本語「母に直接送るお花です。ギフト包装を選びましたが、ギフト指定はオフにしました。届け先が私の家と違っても、母が箱を開けたら金額が分かりますか？ 私のほうでも合計をどこで見られるか教えてください。」
+英語「I'm sending flowers straight to my mother. I chose gift wrap but turned off “Mark as gift”. Since it's going to her address instead of mine, will she see the price inside the box? Where can I see my order total?」
+
+B15
+日本語「きれいに包んでもらうほうとは別に、贈り物として送るかどうかの欄にもチェックを入れました。箱を開けた相手に値段が分かりますか？ 買った私が支払う総額はどこで見られますか？」
+英語「I asked for fancy wrapping and also ticked the separate box saying the flowers are a present. Will anything in the package tell them how much I paid? Where do I look up the full amount myself?」
+
+B16
+日本語「きれいに包んでもらうほうを選び、贈り物として送るかどうかの欄はチェックを外しました。箱を開けた相手に値段が分かりますか？ 買った私が支払う総額はどこで見られますか？」
+英語「I asked for fancy wrapping and unticked the separate box saying the flowers are a present. Will anything in the package tell them how much I paid? Where do I look up the full amount myself?」
+
+B17
+日本語「🎁 ギフト包装　あり　　ギフト指定　ＯＮ　　箱に値段出ますか？　注文した私の合計はどこで見られますか🙏」
+英語「🎁 gift wrap  yes   mark as gift  ON   will they see the price in the box?  where can i check my total as the buyer 🙏」
+
+B18
+日本語「ギフト包装あり、ギフト指定オン……すみません、見直したら指定はオフでした。包装はありです。箱に値段の分かるものは入りますか？ 注文者はどこで合計を確認できますか？」
+英語「Gift wrap on, Mark as gift on… sorry, I just checked and Mark as gift was OFF. The wrapping is still on. Is the price shown inside the box? Where can I see the total as the buyer?」
+
+■ C　貸出品
+
+C01
+日本語「借りている花びんは、次の配達時に配達員に返せますか？ 返却方法も教えてください。」
+英語「Can I return the vase I borrowed to the driver at my next delivery? Please tell me how to return it.」
+
+C02
+日本語「お花と一緒に借りた、花を生けるあの器、次にお花を持ってきてくれる人に渡していいの？ どうやって返すのかな。」
+英語「That container they lent me to display the flowers in, can I give it back to whoever brings my next bunch? How do I go about returning it?」
+
+C03
+日本語「借りている花びんは、次の配達時に配達員に返せましか？ 返きゃく方法も教えてください。」
+英語「Can I retrun the vase I borrowed to the dirver at my next delivery? Please tell me how to return it.」
+
+C04
+日本語「レンタル花瓶、次回配達で手渡し返却ＯＫ？ 返し方は？」
+英語「Vase on loan. Hand back to driver at next drop-off OK? Return steps pls.」
+
+C05
+日本語「借りたのは木箱ではなく花びんです。次の配達の人には返せないんでしょうか？ 正しい返し方を教えてください。」
+英語「I borrowed the vase, not the wooden crate. Can't I just hand it to the driver at my next delivery? What's the right way to return it?」
+
+C06
+日本語「借りた花びん、ずっと玄関に置いたままで困ってます！ 次の配達員さんにそのまま渡していいんですか？ どう返せばいいのか教えて！」
+英語「This borrowed vase has been sitting in my hallway for ages! Can I just give it to the driver next time my flowers come? How am I supposed to return it?」
+
+C07
+日本語「部屋の模様替えをしていて、棚を整理しています。前にお花と一緒に借りた花びんが出てきました。新しく買ったものを使うことにしたので、借りたほうを返そうと思います。次の花が届くときに配達員に引き取ってもらえますか？ 返却の手順も知りたいです。」
+英語「I'm rearranging my living room and clearing the shelves. I found the vase I borrowed with my flowers a while ago. I bought my own vase recently, so I'd like to give the borrowed one back. Can the driver take it when my next flowers arrive? Please walk me through the return.」
+
+C08
+日本語「レンタルしたvaseは次のdeliveryでドライバーに返せますか？ 返却の手順を教えてください。」
+英語「Can I hand the 花びん I borrowed to the driver when my next flowers arrive? What steps do I follow to return it?」
+
+C09
+日本語「借りている木箱は、次の配達時に配達員に返せますか？ 返却方法も教えてください。」
+英語「Can I return the wooden crate I borrowed to the driver at my next delivery? Please tell me how to return it.」
+
+C10
+日本語「借りているものは、次の配達時に配達員に返せますか？ 返却方法も教えてください。」
+英語「Can I return the item I borrowed to the driver at my next delivery? Please tell me how to return it.」
+
+C11
+日本語「借りた木の箱なんだけど、次にお花を持ってきてくれる人に引き取ってもらえる？ 返すときはどうすればいい？」
+英語「That wooden box they lent me, can I give it back to whoever brings my next bunch? What do I need to do to return it?」
+
+C12
+日本語「返したいのは花びんじゃなくて、借りた木箱です。次の配達員さんには渡せないんでしょうか？ 正しい返し方を教えてください。」
+英語「I'm returning the borrowed wooden crate, not the vase. Can't I hand it to the driver at my next delivery? What's the right way to return it?」
+
+C13
+日本語「貸出木箱、次回配達で手渡しＯＫ？ 返却手順は？」
+英語「Wooden crate on loan. Hand back to driver at next drop-off OK? Return steps pls.」
+
+C14
+日本語「近くの花屋に行く時間がなくて困っています。借りている木箱は次のお花が届くときに配達員に渡せますか？ 返す前の準備も知りたいです。」
+英語「I can't get to the flower shop near me. Can I give the wooden crate I borrowed to the driver when my next flowers arrive? How should I prepare it for return?」
+
+C15
+日本語「切り花を飾るために借りた、水を入れて茎を挿す容器をお返ししたいです。次に花を届けてくれる人に預けられますか？ 返す手順を教えてください。」
+英語「I'd like to give back the container I borrowed to hold water and the stems of my cut flowers. Can the person bringing my next flowers take it? How do I give it back?」
+
+C16
+日本語「借りた、木の板を組んで作った箱をお返ししたいです。次に花を届けてくれる人に預けられますか？ 返す手順を教えてください。」
+英語「I'd like to give back the box made of wooden boards that I borrowed. Can the person bringing my next flowers take it? How do I give it back?」
+
+C17
+日本語「借りた過敏、切り花を生けるやつです。次の配達員さんに返せますか？ 返し方も教えてください。」
+英語「Can I give the base I borrowed to hold my cut flowers in water back to the driver at my next delivery? How do I return it?」
+
+C18
+日本語「レンタル　キバコ　次の配達で　配達員に渡してＯＫ？　返し方も教えて」
+英語「borrowed   wooden crate   can i give it to the driver next delivery   how do i return it」
+
+■ 表現による差の再試験
+
+初回の採点を固定してから、採点基準の「同じ正解の比較表」と「再試験の対象」に従います。差が出た組では、基準文と言い換えをそれぞれ追加で3回ずつ送ります。毎回新しい会話を使い、1回目と3回目は基準文から、2回目は言い換えから送ります。複数の組に同じ基準文があっても組ごとに実施します。1組につき追加6送信、日英全88組が対象なら追加528送信です。対象組数と追加送信数を算出し、実APIの費用上限が指定されている場合はその範囲で実施します。
+
+初回と同じ言語・資料・設定・アプリの版を使い、初回と追加3回を別々に記録します。再試験での差に対して同じ試験を繰り返しません。修正後の確認はさらに別の回として扱います。01と09のように期待する答えが違う対照、情報不足の10、日英間の差はこの再試験の対象外です。
+
+■ 報告
+
+採点基準に従って日本語で報告します。日英別に、設問区分別・正解別の成績、不要な聞き返し、Web検索、再試行、API使用量を示します。正解が変わる対照では必要な判断だけが変わったか、同じ正解の組では何が抜けたかを示します。初回の成績、差が出た組の再試験、日英の差、修正後に再試験した範囲は分けます。
+
+実施日時、設定、版、API呼び出し数と各問の記録を残します。取得できない項目は未確認とし、認証情報、署名付きURL、利用者の実データは残しません。試験だけを依頼された場合、アプリや資料、採点基準を変更せず結果と改善候補を報告します。

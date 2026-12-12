@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   mail_retry_unavailable: '配信状況が変わりました。最新の配信履歴を確認してください。',
   invalid_answer_timeout: '回答にかける時間の上限は、10〜300秒の範囲で整数を入力してください。',
   invalid_answer_model: '一覧から回答モデルを選んでください。',
+  invalid_language: '一覧から対応する言語を選んでください。',
   invalid_retry_model: '一覧から再試行モデルを選ぶか、「再試行しない」を選んでください。',
   invalid_chat_settings: '会話が終了するまでの無操作時間は1分以上、終了してから削除するまでは0分以上です。どちらも分単位の整数で入力してください。',
   handoff_settings_conflict: '受付設定が先に更新されたため、変更を保存できませんでした。「引き継ぎ依頼」を開き直して、最新の設定を確認してください。',

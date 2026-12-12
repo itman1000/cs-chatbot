@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { VisitorTurn } from '../../supabase/functions/_shared/search-links';
+import { isLanguage, type Language } from '../../supabase/functions/_shared/language';
+import { LanguageProvider } from '../i18n';
+import { translate } from '../messages';
 import { Conversation, type ChatCall, type ChatData } from './conversation';
 
 type BridgeReply = { status: number; data: Omit<ChatData, 'turns'> & { turns?: VisitorTurn[] } };
@@ -9,10 +12,11 @@ interface Bridge {
   close: () => void;
 }
 
-function connect(parentOrigin: string, onDisplay: (open: boolean) => void): Bridge {
+function connect(parentOrigin: string, onDisplay: (open: boolean) => void, onLanguage: (language: Language) => void): Bridge {
   const waiting = new Map<string, (reply: BridgeReply) => void>();
   const handle = (event: MessageEvent) => {
     if (event.origin !== parentOrigin || event.source !== window.parent) return;
+    if (event.data?.type === 'cs:language' && isLanguage(event.data.language)) onLanguage(event.data.language);
     if (event.data?.type === 'cs:show') {
       onDisplay(true);
       if (event.data.focusHeading === true) document.querySelector<HTMLElement>('.chat h1')?.focus();
@@ -57,7 +61,14 @@ function connect(parentOrigin: string, onDisplay: (open: boolean) => void): Brid
 export default function Chat() {
   const [bridge, setBridge] = useState<Bridge | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [language, setLanguage] = useState<Language | null>(null);
   useEffect(() => {
+    const initial = new URLSearchParams(location.search).get('language');
+    setLanguage(isLanguage(initial) ? initial : 'ja');
+  }, []);
+  const initialized = language !== null;
+  useEffect(() => {
+    if (!initialized) return;
     const origin = new URLSearchParams(location.search).get('parent');
     if (!origin || window === window.parent) return;
     try {
@@ -65,11 +76,14 @@ export default function Chat() {
     } catch {
       return;
     }
-    const current = connect(origin, setExpanded);
+    const current = connect(origin, setExpanded, setLanguage);
     setBridge(current);
     return () => {
       current.close();
     };
-  }, []);
-  return <Conversation base="/chat/conversations" call={bridge?.call ?? null} expanded={expanded} />;
+  }, [initialized]);
+  if (!initialized) return null;
+  return <LanguageProvider language={language} title={translate(language, 'サポートチャット')}>
+    <Conversation base="/chat/conversations" call={bridge?.call ?? null} expanded={expanded} />
+  </LanguageProvider>;
 }

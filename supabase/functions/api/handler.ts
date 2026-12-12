@@ -4,6 +4,7 @@ import { textSections } from '../_shared/text-sections.ts';
 import { InvalidOriginal } from '../_shared/sections.ts';
 import { textFormat } from '../_shared/file-formats.ts';
 import { isAnswerModelSetting, isRetryModelSetting, type AnswerRoute } from '../_shared/answer-models.ts';
+import { isLanguage, isLanguageSetting, type LanguageSetting } from '../_shared/language.ts';
 import { changeImport } from './imports.ts';
 import type { Originals } from '../_shared/originals.ts';
 import { HttpError, type Rpc } from '../_shared/db.ts';
@@ -150,8 +151,9 @@ export function createApi({
   async function chatResponse(request: Request, token: string, match: RegExpExecArray) {
     const [, bot, conversationId, operation] = match;
     const conversation = conversationId ? requiredId(conversationId) : null;
+    const displayLanguage = !bot && !conversation && request.method === 'GET';
     const action = operation === 'messages' ? 'post' : (operation ?? (conversation ? 'read' : 'start'));
-    if (request.method !== (action === 'read' ? 'GET' : 'POST'))
+    if (request.method !== (action === 'read' || displayLanguage ? 'GET' : 'POST'))
       throw new HttpError(405, 'method_not_allowed');
 
     let access: Record<string, unknown>;
@@ -159,10 +161,14 @@ export function createApi({
       access = { actor: await verifyAdmin(token), bot: requiredId(bot) };
     } else {
       if (!/^[a-f0-9]{64}$/.test(token)) throw new HttpError(401, 'unauthorized');
-      access = {
+      const installation = {
         key_digest: await hashKey(token),
         site_origin: origin(request.headers.get('x-chat-origin')),
-        subject_id: field(request.headers.get('x-chat-subject'), 160),
+      };
+      const subject_id = field(request.headers.get('x-chat-subject'), 160);
+      if (displayLanguage) return json({ displayLanguage: await rpc<LanguageSetting>('cs_chat_display_language', installation) });
+      access = {
+        ...installation, subject_id,
       };
     }
     if (action === 'handoffs') {
@@ -340,8 +346,14 @@ export function createApi({
         const timeout = data.answerTimeoutSeconds;
         if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 10 || timeout > 300))
           throw new HttpError(400, 'invalid_answer_timeout');
+        const { displayLanguage, answerLanguage, mailLanguage } = data;
+        if ((displayLanguage !== undefined && !isLanguageSetting(displayLanguage)) ||
+            (answerLanguage !== undefined && !isLanguageSetting(answerLanguage)) ||
+            (mailLanguage !== undefined && !isLanguage(mailLanguage)))
+          throw new HttpError(400, 'invalid_language');
         if (data.idleMinutes === undefined && data.retentionMinutes === undefined && data.answerModel === undefined
-          && timeout === undefined && solRetry === undefined && retryModel === undefined)
+          && timeout === undefined && solRetry === undefined && retryModel === undefined
+          && displayLanguage === undefined && answerLanguage === undefined && mailLanguage === undefined)
           throw new HttpError(400, 'invalid_chat_settings');
         return json(await rpc('cs_update_chat_settings', {
           actor, bot, expected_version: settingsInteger(data.expectedVersion, 1),
@@ -349,6 +361,9 @@ export function createApi({
           ...(data.answerModel === undefined ? {} : { answer_model: data.answerModel }),
           ...(solRetry === undefined ? {} : { sol_retry_enabled: solRetry }),
           ...(retryModel === undefined ? {} : { retry_model: retryModel }),
+          ...(displayLanguage === undefined ? {} : { display_language: displayLanguage }),
+          ...(answerLanguage === undefined ? {} : { answer_language: answerLanguage }),
+          ...(mailLanguage === undefined ? {} : { mail_language: mailLanguage }),
           idle_minutes: data.idleMinutes === undefined ? null : settingsInteger(data.idleMinutes, 1),
           retention_minutes: data.retentionMinutes === undefined ? null : settingsInteger(data.retentionMinutes, 0),
         }));

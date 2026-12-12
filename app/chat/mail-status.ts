@@ -1,3 +1,6 @@
+import type { Language } from '../../supabase/functions/_shared/language';
+import { translate } from '../messages';
+
 export type MailState = 'pending' | 'checking' | 'sent' | 'failed';
 
 const labels: Record<MailState, string> = {
@@ -7,6 +10,6 @@ const labels: Record<MailState, string> = {
   failed: '送信失敗',
 };
 
-export function mailStatus(state: MailState, simulated: boolean) {
-  return labels[state] + (simulated ? '（テスト配信）' : '');
+export function mailStatus(state: MailState, simulated: boolean, language: Language = 'ja') {
+  return translate(language, labels[state]) + (simulated ? translate(language, '（テスト配信）') : '');
 }

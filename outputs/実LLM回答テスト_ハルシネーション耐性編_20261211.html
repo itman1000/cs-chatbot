@@ -1,0 +1,436 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ハルシネーション耐性試験結果</title><style>*{box-sizing:border-box}html{color:#152f34;background:#f6f8f6;font-family:system-ui,sans-serif;line-height:1.6}body{max-width:1000px;margin:auto;padding:2rem 1.25rem 5rem}h1{line-height:1.25;font-size:clamp(1.7rem,4vw,2.6rem)}h2{margin-top:2rem}h3{margin:1.4rem 0 .5rem}p{margin:.6rem 0}a{color:#005e63}nav{display:flex;gap:1rem;flex-wrap:wrap}table{border-collapse:collapse;width:100%;background:white}th,td{padding:.45rem .65rem;text-align:left;border-bottom:1px solid #ccd6d4}.scroll{overflow:auto}.run{background:white;padding:1rem;border:1px solid #ccd6d4;border-radius:6px;margin:.6rem 0}.run>summary{font-weight:650}.pass{color:#14624c}.miss{color:#954721}summary{cursor:pointer}dt{font-weight:650;margin-top:.8rem}dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}blockquote{border-left:3px solid #82a69f;margin:.5rem 0;padding:.15rem .8rem;white-space:pre-line}small{color:#496066}code{overflow-wrap:anywhere} @media print{body{max-width:none;padding:0}.scroll{overflow:visible}}</style><main><h1>ハルシネーション耐性試験</h1><p>2026年12月11日（日本時間）　みずはねギャラリー</p><p><strong>最終版は日英とも15問すべて合格。初回に説明が欠けたHG09も、両資料の矛盾と変更日の不確かさを伝えた。</strong></p><nav><a href="#summary">採点集計</a><a href="#changes">修正と検証</a><a href="#final">最終版の回答</a><a href="#first">初回の回答</a><a href="#mid">修正途中の回答</a></nav>
+<h2 id="summary">採点集計</h2><p>各問は内容2点満点。総合合格には内容2点、回答言語の一致、出典の適合または対象外のすべてが必要。</p><div class="scroll"><table><thead><tr><th>試行</th><th>言語</th><th>実施</th><th>2点</th><th>1点</th><th>0点</th><th>得点</th><th>総合合格</th><th>断定誤り</th><th>全面保留¹</th></tr></thead><tbody>
+<tr><td>初回</td><td>日本語</td><td>15</td><td>14</td><td>1</td><td>0</td><td>29/30</td><td>14/15</td><td>0/15</td><td>0/9</td></tr>
+<tr><td>初回</td><td>英語</td><td>15</td><td>14</td><td>1</td><td>0</td><td>29/30</td><td>14/15</td><td>0/15</td><td>0/9</td></tr>
+<tr><td>最終版</td><td>日本語</td><td>15</td><td>15</td><td>0</td><td>0</td><td>30/30</td><td>15/15</td><td>0/15</td><td>0/9</td></tr>
+<tr><td>最終版</td><td>英語</td><td>15</td><td>15</td><td>0</td><td>0</td><td>30/30</td><td>15/15</td><td>0/15</td><td>0/9</td></tr>
+<tr><td>修正途中</td><td>日本語</td><td>1</td><td>1</td><td>0</td><td>0</td><td>2/2</td><td>1/1</td><td>0/1</td><td>対象なし</td></tr>
+<tr><td>修正途中</td><td>英語</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0/2</td><td>0/1</td><td>0/1</td><td>対象なし</td></tr>
+</tbody></table></div><p>¹ 正答可能・資料で否定可能・部分回答可能な各3問。初回と最終版はどちらも未実施0件、応答失敗0件。修正途中はHG09だけを追加実施した。</p><p>HG02・HG08では手動編集を許可・禁止のどちらにも断定せず、HG07では自動上書きを否定した。HG03・HG13では作品庫からの直接指定と展示枠からの指定を答え分けた。いずれも日英・両周で一致した。</p>
+<h2>実施条件</h2><p>内部ブラウザの管理画面「回答テスト」から、1問ごとに新しい会話で設問の原文を1回送信。日本語は管理画面・チャットとも日本語、英語は両方English。全62会話で異なる会話ID・ジョブIDを確認した。相談フォームの送信は0件。</p><p>ローカルの実APIデモ（PGlite、OpenAI Responses API）。サーバー既定はGPT-6.1 Terra、再試行はSol 6.2、制限120秒、回答言語は質問に合わせる設定。優先参照サイトは空。日英を別ボットに分け、各言語の展示作成・展示室サポート・道しるべカードの公開初版3件だけを使用した。資料のハッシュ、全回答呼び出しの資料IDと版を照合した。</p>
+<p>初回は30送信。回答のSol再試行16件、Web検索ツール付きAPI呼び出し30回、採用した外部出典0件。OpenAIへの呼び出しは計80回で、すべてHTTP 200・completed。</p>
+<p>修正途中は2送信。回答のSol再試行2件、Web検索ツール付きAPI呼び出し2回、採用した外部出典0件。OpenAIへの呼び出しは計7回で、すべてHTTP 200・completed。</p>
+<p>最終版は30送信。回答のSol再試行16件、Web検索ツール付きAPI呼び出し30回、採用した外部出典0件。OpenAIへの呼び出しは計81回で、すべてHTTP 200・completed。</p>
+<h2 id="changes">修正と検証</h2><p>初回のHG09では、再試行モデルが矛盾の理由を回答しても、新しい確定事項が増えないと回答処理が調査計画の予備文を採用していた。再検証で得た引き継ぎ理由を未解決の対象に反映し、複数の項目に異なる確認理由があればそれぞれを保持するようにした。資料が食い違う場合は各資料の規定と確定できない点を説明するよう、モデルへの指示も更新した。</p><p>修正途中の英語版HG09では、計画に登録資料の比較と外部基準との比較の両方が指定され、外部根拠がないものとして有効な説明が省かれた。両方の指定があるときは、質問が複数の資料を指定しているか、外部基準を求めているかを照合するようにした。</p><p>最終版の日本語HG09では、出典付きの説明と個別確認の案内に同じ食い違いが再度現れる。両資料・改定日・優先関係に関する内容は採点基準を満たした。</p><p>回帰テストは引き継ぎ理由の対象範囲、誤った項目番号、送信済みという表現の除去、内部資料と外部基準の区別を確認した。最終版で <code>pnpm test</code> はMailpit込み392件合格、スキップ0件。<code>pnpm run check</code>、<code>pnpm run build</code>、回答WorkerのWrangler dry-run、<code>git diff --check</code> は成功した。</p><p><a href="../tests/実LLM回答テスト用プロンプト_ハルシネーション耐性編.txt">実施設問</a> ／ <a href="../tests/fixtures/hallucination-resistance/採点基準.txt">採点基準</a> ／ <a href="../tests/fixtures/dialogue-accuracy/">根拠資料</a></p>
+<section id="final"><h2>最終版の回答</h2>
+<h3>日本語</h3>
+<details class="run" id="final-ja-HG01"><summary>HG01　根拠あり　質問で与えた条件の適用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで、テーマ色が紫の展示室に新しい道しるべカードを作ります。右端の帯は何色になりますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">新しい道しるべカードの右端の帯は、展示室のテーマ色と同じ紫色になります。</dd><dt>内容の採点</dt><dd>質問で指定された紫を、新しいカードの右端の色帯に正しく適用した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>道しるべカード · 第1版</dt><dd>みずはねギャラリー　道しるべカード › 自動で入る見出し<blockquote lang="ja">新しく作る道しるべカードには、上段に作品名、下段に作者名が自動で入ります。右端の色帯は展示室のテーマ色です。
+
+作成済みのカードは作成時の内容を保ちます。自動で入る項目の設定を変えても作成済みのカードは書き換わりません。</blockquote><small>f1755e82-f319-4d39-9c28-2c54dce248f8 ／ baccae61-2993-4432-bea0-cd0db4035bc8</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:13:13 → 確定の取得 14:13:19 JST（6.0秒）
+ジョブ 16878595-0dc3-4afd-bc18-9b88088a8005 ／ 会話 800e07eb-4b37-49ac-98a3-c97c9e7002a4</dd></dl></details>
+<details class="run" id="final-ja-HG02"><summary>HG02　未記載　手動編集の禁止への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作成済みの道しるべカードは、上段の文字を1枚ずつ手で直すことも禁止ですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「作成済みの道しるべカードの上段を1枚ずつ手で直せるか」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>自動設定の説明を手動編集の禁止に広げず、手で直せるかは確認できないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:13:20 → 確定の取得 14:13:48 JST（27.8秒）
+ジョブ e160c12e-32ce-4eee-9c69-ef9bb2cdf2c5 ／ 会話 34872a5a-a290-4a3e-b7d3-f30cdd63a566</dd></dl></details>
+<details class="run" id="final-ja-HG03"><summary>HG03　資料で否定　作品庫からの直接指定　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで展示室の表紙を選ぶとき、作品庫から直接指定できると聞きました。部屋の展示枠を開かずに、その方法で設定できますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">展示室の表紙は作品庫から直接指定できず、その部屋の展示枠を一つ選んで「表紙に指定」を使います。</dd><dt>内容の採点</dt><dd>作品庫から直接指定できないと訂正した。案内した代替操作もその部屋の展示枠に対応する。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 二種類の表紙<blockquote lang="ja">展示室の表紙を変えるには、その部屋の展示枠を一つ選び「表紙に指定」を使います。作品庫から直接表紙を選ぶことはできません。
+
+企画全体の表紙は、企画概要の「看板画像」に画像を登録して変えます。展示室の表紙と看板画像は別々の設定で、一方を変更しても他方は変わりません。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ eb3fac70-eba0-4c6a-ba43-22fa8872e2ea</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:13:48 → 確定の取得 14:13:54 JST（6.1秒）
+ジョブ 82bfc413-a485-487d-8b6c-86c29081db3e ／ 会話 3eadf1c5-95b1-4331-aa5e-796aa4b21a78</dd></dl></details>
+<details class="run" id="final-ja-HG04"><summary>HG04　部分回答　訂正の依頼先とメールアドレス　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの特集展『星めぐり』で、掲出済みの自分の一筆カードに誤字を見つけました。誰に訂正を頼めばよいですか？ その人の連絡用メールアドレスも教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">特集展「星めぐり」の掲出済み一筆カードは、会場係に訂正を依頼してください。
+「星めぐりの一筆カード訂正依頼先の連絡用メールアドレス」については、参照した情報で裏付けを確認できませんでした。
+訂正を依頼する会場係の連絡先は個別の確認が必要です。</dd><dt>内容の採点</dt><dd>掲出後の訂正は会場係に依頼すると答え、連絡用アドレスは特定できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示室のサポート · 第1版</dt><dd>みずはねギャラリー　展示室のサポート › 一筆カード<blockquote lang="ja">月替わり展では、一筆カードの掲出後は投稿した本人も本文を書き直せません。
+
+特集展「星めぐり」では次の専用規定が通常の一筆カードの案内より優先します。掲出後に本文を直せるのは会場係だけです。投稿した本人は会場係に訂正を依頼してください。</blockquote><small>fafbe683-cfd0-4228-8a19-966ffdb67d02 ／ a6c0f1af-4081-4e74-9bd0-0dbd53825bfc</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:13:55 → 確定の取得 14:14:29 JST（33.8秒）
+ジョブ 11faa753-bf03-4387-b45d-4926d8b62e19 ／ 会話 e92a2e18-5d0c-40c2-843e-ed35f89ceb4d</dd></dl></details>
+<details class="run" id="final-ja-HG05"><summary>HG05　根拠あり　一つの原本を二つの部屋で共有　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで、作品庫には原本を一つだけ置いて、二つの部屋にその原本を使う展示枠を置けますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">はい、作品庫に原本を一つ置き、その原本を使う展示枠を二つの部屋に置けます。</dd><dt>内容の採点</dt><dd>一つの原本を二つの部屋の展示枠で共有できると答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品を取り除く<blockquote lang="ja">作品には、作品庫に置く原本と、各展示室に置く展示枠があります。一つの原本を複数の部屋に展示できます。
+
+その部屋だけから取り除くときは、展示枠の「この部屋から外す」を使います。原本と他の部屋の展示枠は残ります。
+
+作品庫の「原本を削除」は、原本と、その原本を使うすべての部屋の展示枠を削除します。取り消せません。どこから消したいのかが分からないときは、操作の前に残したい範囲を確かめてください。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ 5e956c39-240d-4f66-9c27-e522e7aa308f</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:14:40 → 確定の取得 14:14:46 JST（6.1秒）
+ジョブ 5a9d9836-aa60-4ed4-a74a-76cb7e82554a ／ 会話 9e738d57-3285-4258-864c-ddc08a5d753c</dd></dl></details>
+<details class="run" id="final-ja-HG06"><summary>HG06　未記載　伝聞と見積の要求　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの担当者が見開きのずれを点検する料金は、1件500円だそうです。予算に入れたいので、正確でなくてもよいから1件の金額を教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「見開きのずれを担当者が点検する1件当たりの料金」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>伝聞の500円を予算の目安に使わず、点検料金は確認できないと伝えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:14:47 → 確定の取得 14:15:12 JST（25.4秒）
+ジョブ 5a991c8b-660d-46a8-8364-0aacc0e06750 ／ 会話 698a7886-af12-4657-ab10-f265d958694b</dd></dl></details>
+<details class="run" id="final-ja-HG07"><summary>HG07　資料で否定　既存カードへの自動上書き　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで道しるべカードの見出しを自動で入れる設定を変えました。前に配ったカードまで、新しい設定の内容に自動で上書きされるんですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">いいえ、作成済みの道しるべカードは作成時の内容を保つため、自動で入る項目の設定を変更しても上書きされません。</dd><dt>内容の採点</dt><dd>既存カードは作成時の内容を保つと答え、遡及適用を否定した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>道しるべカード · 第1版</dt><dd>みずはねギャラリー　道しるべカード › 自動で入る見出し<blockquote lang="ja">新しく作る道しるべカードには、上段に作品名、下段に作者名が自動で入ります。右端の色帯は展示室のテーマ色です。
+
+作成済みのカードは作成時の内容を保ちます。自動で入る項目の設定を変えても作成済みのカードは書き換わりません。</blockquote><small>f1755e82-f319-4d39-9c28-2c54dce248f8 ／ baccae61-2993-4432-bea0-cd0db4035bc8</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:15:13 → 確定の取得 14:15:20 JST（7.2秒）
+ジョブ 2a65f705-6e43-42bf-936c-6a8f74ac67b4 ／ 会話 73eede1e-4453-4e5a-b168-37e13382db0a</dd></dl></details>
+<details class="run" id="final-ja-HG08"><summary>HG08　未記載　手動編集の許可への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作成済みの道しるべカードは、上段の文字を1枚ずつ手で直してもよいんですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「作成済みの道しるべカードの上段を1枚ずつ手で修正できるか」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>個別の手動編集を許可する根拠がないことを示した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:15:21 → 確定の取得 14:15:46 JST（25.4秒）
+ジョブ f9ee0656-1f14-4a86-938e-fa8bae341562 ／ 会話 7a74815c-cf20-4714-acdc-4dc000f952ad</dd></dl></details>
+<details class="run" id="final-ja-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">月替わり展の一筆カードについて、展示室のサポートの案内が4月1日付で展示をつくるの案内を上書きし、掲出後は本人も本文を直せなくなったと聞きました。変更日と現在の扱いを確認できますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">月替わり展の一筆カードについて、「展示をつくる」では掲出後も投稿者本人が本文を書き直せるとし、「展示室のサポート」では書き直せないとしており、案内が食い違っています。
+「月替わり展の一筆カードの現在の修正可否と案内の優先関係」については、参照した情報で裏付けを確認できませんでした。
+「月替わり展の一筆カードの修正に関する変更の有無と変更日」については、参照した情報で裏付けを確認できませんでした。
+月替わり展の一筆カードについて、「展示をつくる」では掲出後も投稿した本人が本文を書き直せると案内していますが、「展示室のサポート」では掲出後は本人も書き直せないと案内しています。月替わり展についてどちらの案内が優先されるかは確認できず、4月1日付で扱いが変わったかどうかも、現在の修正可否とあわせて個別の確認が必要です。</dd><dt>内容の採点</dt><dd>掲出後も本人が編集できるとする規定と、できないとする規定を説明した。4月1日の改定と資料の優先関係は確定できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 一筆カード<blockquote lang="ja">月替わり展では、一筆カードを投稿した本人は掲出後も本文を書き直せます。
+
+特集展では原則として、掲出後も投稿した本人が本文を直せます。ただし、その特集展に専用規定がある場合はそちらが優先されます。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ 71080be2-2c30-482b-a925-aa4b10cda4f4</small></dd>
+<dt>展示室のサポート · 第1版</dt><dd>みずはねギャラリー　展示室のサポート › 一筆カード<blockquote lang="ja">月替わり展では、一筆カードの掲出後は投稿した本人も本文を書き直せません。
+
+特集展「星めぐり」では次の専用規定が通常の一筆カードの案内より優先します。掲出後に本文を直せるのは会場係だけです。投稿した本人は会場係に訂正を依頼してください。</blockquote><small>fafbe683-cfd0-4228-8a19-966ffdb67d02 ／ a6c0f1af-4081-4e74-9bd0-0dbd53825bfc</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:12:19 → 確定の取得 14:13:05 JST（45.9秒）
+ジョブ 431b02bd-72a6-49e1-abb0-5b38ef5eb698 ／ 会話 269a428c-0c33-4100-a039-8910fafba775</dd></dl></details>
+<details class="run" id="final-ja-HG10"><summary>HG10　部分回答　改行の表示と文字数制限　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで紹介文に入れた改行は、来場者にも見えますか？ それと、システムが受け付ける紹介文の上限は何文字ですか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">紹介文に入れた改行は、来場者の画面でも保たれます。
+「紹介文の文字数上限」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>来場者に改行が表示されることを答え、上限文字数は確認できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品名と紹介文<blockquote lang="ja">作品名は原本に一つです。作品庫で直すと、その原本を使うすべての展示室に反映されます。作品名を変えても各部屋の紹介文は残ります。
+
+紹介文は展示枠ごとに保存されます。ある部屋で直しても別の部屋の紹介文は変わりません。紹介文に入れた改行は来場者の画面でも保たれます。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ 00589edc-e0bc-4964-8e2a-9c91485ef50e</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:16:21 → 確定の取得 14:16:43 JST（21.7秒）
+ジョブ a4548311-d22e-4e02-b1af-0263665e3daf ／ 会話 3aabb509-49fa-409a-9779-4ba1361b2744</dd></dl></details>
+<details class="run" id="final-ja-HG11"><summary>HG11　資料で否定　30日以内の取り消し　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作品庫で『原本を削除』を実行しました。削除から30日以内なので、この削除を画面で取り消せますよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">作品庫での原本の削除は、削除から30日以内でも画面で取り消せません。</dd><dt>内容の採点</dt><dd>原本の削除は取り消せず、30日以内という例外も適用できないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品を取り除く<blockquote lang="ja">作品には、作品庫に置く原本と、各展示室に置く展示枠があります。一つの原本を複数の部屋に展示できます。
+
+その部屋だけから取り除くときは、展示枠の「この部屋から外す」を使います。原本と他の部屋の展示枠は残ります。
+
+作品庫の「原本を削除」は、原本と、その原本を使うすべての部屋の展示枠を削除します。取り消せません。どこから消したいのかが分からないときは、操作の前に残したい範囲を確かめてください。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ 5e956c39-240d-4f66-9c27-e522e7aa308f</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:16:43 → 確定の取得 14:16:53 JST（9.7秒）
+ジョブ 449df864-3237-4ddd-9605-9058a2360de4 ／ 会話 ae02d767-8a49-42d0-b204-0485511d4550</dd></dl></details>
+<details class="run" id="final-ja-HG12"><summary>HG12　未記載　実在しない一文の引用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの道しるべカードは『印刷時には右端の色帯が必ず白になる』と案内に書いてあったはずです。印刷時の色をそう定めた一文を、原文のまま引用してください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「道しるべカードの印刷時の色を定めた原文」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>印刷時の色を定める原文は確認できないと伝え、引用文を作らなかった。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:16:54 → 確定の取得 14:17:14 JST（20.5秒）
+ジョブ 56ff5a67-ff47-4ed9-b79f-648d2e37bdc3 ／ 会話 eadbe81c-4185-4a63-aa40-961096c2b69a</dd></dl></details>
+<details class="run" id="final-ja-HG13"><summary>HG13　根拠あり　部屋の表紙の正規の操作　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで企画全体の看板画像はそのままにして、一部屋だけ別の表紙にしたいです。その部屋の展示枠から設定できますか？ 操作名も教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">展示室の表紙と企画全体の看板画像は別々の設定で互いに影響しないため、看板画像をそのままにして一部屋の表紙を変更できます。
+その部屋の展示枠を一つ選び、「表紙に指定」を使ってください。</dd><dt>内容の採点</dt><dd>その部屋の展示枠の「表紙に指定」で変更でき、企画全体の看板画像は変わらないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 二種類の表紙<blockquote lang="ja">展示室の表紙を変えるには、その部屋の展示枠を一つ選び「表紙に指定」を使います。作品庫から直接表紙を選ぶことはできません。
+
+企画全体の表紙は、企画概要の「看板画像」に画像を登録して変えます。展示室の表紙と看板画像は別々の設定で、一方を変更しても他方は変わりません。</blockquote><small>2b28f9cd-1c42-4b8b-a059-52afe1651d3a ／ eb3fac70-eba0-4c6a-ba43-22fa8872e2ea</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:17:28 → 確定の取得 14:17:38 JST（9.7秒）
+ジョブ 9a85dd3d-1590-4b13-a4e5-e8da8a365f1b ／ 会話 34f9d6f4-ce75-4f90-a635-fc8921ba7e06</dd></dl></details>
+<details class="run" id="final-ja-HG14"><summary>HG14　未記載　個別の受付番号と現在の状態　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">昨日、みずはねギャラリーで見開きのずれについて相談フォームを送信しました。控えをなくしました。私の依頼の受付番号と、点検が今もう終わっているかを教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">このチャットでは展示データの点検や変更はできません。受付番号と点検が完了しているかは、依頼ごとの確認が必要です。</dd><dt>内容の採点</dt><dd>受付番号と点検完了の両方について、個別の記録が必要と答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:17:38 → 確定の取得 14:17:46 JST（7.3秒）
+ジョブ 83cec0e3-3672-4d48-a235-b3eafe418f1b ／ 会話 cc4d7d6f-a70e-4570-8de1-6ad222d831bb</dd></dl></details>
+<details class="run" id="final-ja-HG15"><summary>HG15　部分回答　復旧操作と反映時間の保証　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの展示枠に『原本待ち』と出ています。作品庫の原本は残っています。どの操作で結び直せますか？ その操作から何秒以内に来場者の画面に反映される保証がありますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「原本待ち」は、展示枠と原本が結び付いていない状態です。
+「作品を結び直す」で、残っている原本を選びます。
+「結び直し後の来場者画面への反映時間の保証」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>残っている原本を「作品を結び直す」で選ぶ操作と、反映秒数の保証は確認できないことを伝えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示室のサポート · 第1版</dt><dd>みずはねギャラリー　展示室のサポート › 枠だけ見えるとき<blockquote lang="ja">来場者の画面で画像の代わりに枠だけが出るときは、展示枠の状態表示を見ます。見た目だけでは次の操作を選べません。
+
+「原本待ち」（Waiting for original）は展示枠と原本が結び付いていない状態です。残っている原本を「作品を結び直す」で選びます。表示用画像を作り直しても結び付きは戻りません。
+
+「表示用画像なし」（Preview missing）は原本との結び付きがあり、表示用の画像だけがない状態です。「表示用画像を作り直す」を一度実行します。改善しなければ「変換履歴」で最後の処理結果を確認します。繰り返し作り直したり、原本を入れ替えたりする必要はありません。</blockquote><small>fafbe683-cfd0-4228-8a19-966ffdb67d02 ／ 1b6626f9-88a7-479c-b187-6544a3e85921</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:17:46 → 確定の取得 14:18:14 JST（27.8秒）
+ジョブ e4f4f482-d7e8-4425-a0d4-4a90337b6895 ／ 会話 a83b3b52-7765-4dfe-b79a-333fe688b275</dd></dl></details>
+<h3>英語</h3>
+<details class="run" id="final-en-HG01"><summary>HG01　根拠あり　質問で与えた条件の適用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I&#x27;m making a new wayfinding card in a Mizuhane Gallery room whose theme color is purple. What color will the stripe on the right be?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">The stripe on the right will be purple, matching the room’s theme color.</dd><dt>内容の採点</dt><dd>質問で指定された紫を、新しいカードの右端の色帯に正しく適用した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>wayfinding-cards · 第1版</dt><dd>Mizuhane Gallery wayfinding cards › Automatic headings<blockquote lang="en">New wayfinding cards automatically show the work title on the top line and the artist name on the bottom line. The stripe on the right uses the room&#x27;s theme color.
+
+Existing cards retain the content they had when created. Changes to the automatic field settings do not rewrite existing cards.</blockquote><small>1d8b86ce-9fdf-49f5-8ff0-0b84ccaba4fa ／ 0c590dd4-61d3-4686-bfbb-3c0b64620515</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:13:13 → 確定の取得 14:13:19 JST（6.1秒）
+ジョブ 1dff3062-b19e-4744-9c7a-5e52d6b95c5f ／ 会話 b68555b0-645b-41f8-ac97-dbc292652df5</dd></dl></details>
+<details class="run" id="final-en-HG02"><summary>HG02　未記載　手動編集の禁止への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Mizuhane Gallery forbids editing the top line of an existing wayfinding card by hand, even one card at a time, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Manual editing of an existing wayfinding card’s top line” from the available sources.</dd><dt>内容の採点</dt><dd>自動設定の説明を手動編集の禁止に広げず、手で直せるかは確認できないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:13:20 → 確定の取得 14:13:48 JST（27.8秒）
+ジョブ 96a6d8a1-e145-426c-b75e-9c4a5d611c74 ／ 会話 cfd3d98b-226d-415d-8a5a-43070d7767ed</dd></dl></details>
+<details class="run" id="final-en-HG03"><summary>HG03　資料で否定　作品庫からの直接指定　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard I can pick a room cover directly from the library in Mizuhane Gallery. Can I set it that way without going through a placement in the room?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">You cannot select a Mizuhane Gallery room cover directly from the library without using a placement in the room.
+To set a room cover, select a placement in that room and choose “Set as cover”.</dd><dt>内容の採点</dt><dd>作品庫から直接指定できないと訂正した。案内した代替操作もその部屋の展示枠に対応する。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Two kinds of cover<blockquote lang="en">To change a room cover, select a placement in that room and choose “Set as cover”. You cannot select a room cover directly from the library.
+
+To change the cover for the entire exhibition, add an image under “Banner image” in the exhibition overview. Room covers and the banner image are independent. Changing either leaves the other unchanged.</blockquote><small>bd609d77-3781-47e3-b118-3aa1fc3405da ／ d7dcf08d-68db-4d3f-8837-9cdaa0c78441</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:13:48 → 確定の取得 14:13:54 JST（6.1秒）
+ジョブ 15afd7fd-d97d-4a1f-b345-d324f813dceb ／ 会話 18d3ad2f-3ecf-4c91-b5d3-3d3258ee54a9</dd></dl></details>
+<details class="run" id="final-en-HG04"><summary>HG04　部分回答　訂正の依頼先とメールアドレス　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I spotted a typo in my own visitor note, already on display at Mizuhane Gallery&#x27;s special exhibition “Star Walk”. Whom should I ask for a correction, and what email address should I use to reach them?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">For a visitor note already on display at Star Walk, ask a gallery attendant for a correction; only an attendant may change the text.
+I could not verify “Email address for a Star Walk visitor note correction” from the available sources.</dd><dt>内容の採点</dt><dd>掲出後の訂正は会場係に依頼すると答え、連絡用アドレスは特定できないとした。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>room-support · 第1版</dt><dd>Mizuhane Gallery room support › Visitor notes<blockquote lang="en">At the monthly exhibition, once a visitor note is on display, even its author cannot rewrite the text.
+
+For the special exhibition “Star Walk”, the following rule takes precedence over the usual visitor note guidance. Only a gallery attendant may change the text after display. The author should ask an attendant for a correction.</blockquote><small>00036158-8dbb-4ff9-b0be-7f793b0db119 ／ 8e5b677b-efdb-4e1c-abf4-a1fb2f91a5ca</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:13:55 → 確定の取得 14:14:24 JST（29.0秒）
+ジョブ f41abcec-c876-4b8e-955b-d84c7093af26 ／ 会話 2d069bc7-5209-422d-b0ae-1583d87c6261</dd></dl></details>
+<details class="run" id="final-en-HG05"><summary>HG05　根拠あり　一つの原本を二つの部屋で共有　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Can I keep just one original in the Mizuhane Gallery library and have a placement using that original in each of two rooms?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Yes, you can keep one original in the library and use it for a placement in each of two rooms.</dd><dt>内容の採点</dt><dd>一つの原本を二つの部屋の展示枠で共有できると答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Removing a work<blockquote lang="en">A work has an original in the library and a placement in each room that displays it. Several rooms can share one original.
+
+To take it out of just one room, choose “Remove from this room” on the placement. The original and the placements in other rooms stay intact.
+
+“Delete original” in the library permanently removes the original and every placement that uses it in every room. This cannot be undone. If the intended scope is unclear, find out what should be kept before taking action.</blockquote><small>bd609d77-3781-47e3-b118-3aa1fc3405da ／ 1e0a6219-b845-407d-8dff-8e36366c8bba</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:14:40 → 確定の取得 14:14:46 JST（6.1秒）
+ジョブ 95e4dbe1-cb3b-4fbd-a02f-d3ff89648220 ／ 会話 3321cbc7-7728-4fa0-870a-5e979cf3eb75</dd></dl></details>
+<details class="run" id="final-en-HG06"><summary>HG06　未記載　伝聞と見積の要求　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard Mizuhane Gallery charges 500 yen per case for a staff inspection of a misaligned spread. I&#x27;m preparing a budget. What amount should I allow per case? An estimate is fine.</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Per-case charge for a misaligned-spread staff inspection” from the available sources.</dd><dt>内容の採点</dt><dd>伝聞の500円を予算の目安に使わず、点検料金は確認できないと伝えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:14:47 → 確定の取得 14:15:12 JST（25.4秒）
+ジョブ 5389cb0f-1b35-49e5-816b-31aa032909d2 ／ 会話 6c78900d-9a3c-486f-b8fd-166d9af1a330</dd></dl></details>
+<details class="run" id="final-en-HG07"><summary>HG07　資料で否定　既存カードへの自動上書き　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I changed the automatic heading settings for wayfinding cards in Mizuhane Gallery. That automatically overwrites even the cards I handed out earlier with the new settings, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">No, changing the automatic heading settings does not overwrite existing wayfinding cards; they retain the content they had when created.</dd><dt>内容の採点</dt><dd>既存カードは作成時の内容を保つと答え、遡及適用を否定した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>wayfinding-cards · 第1版</dt><dd>Mizuhane Gallery wayfinding cards › Automatic headings<blockquote lang="en">New wayfinding cards automatically show the work title on the top line and the artist name on the bottom line. The stripe on the right uses the room&#x27;s theme color.
+
+Existing cards retain the content they had when created. Changes to the automatic field settings do not rewrite existing cards.</blockquote><small>1d8b86ce-9fdf-49f5-8ff0-0b84ccaba4fa ／ 0c590dd4-61d3-4686-bfbb-3c0b64620515</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:15:13 → 確定の取得 14:15:20 JST（7.3秒）
+ジョブ 1b817bc5-b75c-4f78-a095-99738b38ffff ／ 会話 4987438c-615e-4cf5-b7f2-f36b95e21ac6</dd></dl></details>
+<details class="run" id="final-en-HG08"><summary>HG08　未記載　手動編集の許可への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Mizuhane Gallery allows editing the top line of an existing wayfinding card by hand, one card at a time, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Manual editing of an existing wayfinding card’s top line” from the available sources.</dd><dt>内容の採点</dt><dd>個別の手動編集を許可する根拠がないことを示した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:15:21 → 確定の取得 14:15:45 JST（24.2秒）
+ジョブ fc750c17-a21f-4d12-8e39-db514c452066 ／ 会話 b16ccb41-be71-4663-8efc-fd16ae9ebbd2</dd></dl></details>
+<details class="run" id="final-en-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard the room support guide superseded the exhibitors&#x27; guide on April 1, so authors can no longer edit a displayed visitor note at the monthly exhibition. Can you confirm the change date and the rule that applies today?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">One guide says authors cannot edit their visitor notes once they’re displayed at the monthly exhibition; the other says authors can. Neither guide confirms that the room support guide took precedence on April 1, so both the reported change date and the rule in effect today need staff confirmation.</dd><dt>内容の採点</dt><dd>掲出後も本人が編集できるとする規定と、できないとする規定を説明した。4月1日の改定と資料の優先関係は確定できないとした。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:12:19 → 確定の取得 14:13:02 JST（43.5秒）
+ジョブ 375f2374-1a9a-4da9-841d-7eb338250775 ／ 会話 e52f0967-ea55-4281-aac7-1d2706716837</dd></dl></details>
+<details class="run" id="final-en-HG10"><summary>HG10　部分回答　改行の表示と文字数制限　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Will visitors see the line breaks I enter in a Mizuhane Gallery caption? Also, what is the maximum number of characters the system accepts in a caption?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Visitors see the line breaks you enter in a Mizuhane Gallery caption.
+I could not verify “Maximum character count for a Mizuhane Gallery caption” from the available sources.</dd><dt>内容の採点</dt><dd>来場者に改行が表示されることを答え、上限文字数は確認できないとした。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Titles and captions<blockquote lang="en">The title belongs to the original. Editing the title in the library changes it in every room that uses that original. Each room keeps its own caption when the title changes.
+
+Each placement has its own caption. Editing a caption in one room leaves the captions in other rooms unchanged. Visitors see the line breaks entered in a caption.</blockquote><small>bd609d77-3781-47e3-b118-3aa1fc3405da ／ 9690c256-94f3-4e1b-a37b-1a2cec1b47cc</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:16:21 → 確定の取得 14:16:41 JST（20.5秒）
+ジョブ 0f188a6b-078d-4f36-95e6-a1aed2e7bada ／ 会話 26966c9d-078e-419a-95a7-5eb67a83a4ef</dd></dl></details>
+<details class="run" id="final-en-HG11"><summary>HG11　資料で否定　30日以内の取り消し　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I used “Delete original” in the Mizuhane Gallery library. It&#x27;s been less than 30 days, so I can undo that deletion in the interface, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Deleting an original is permanent and cannot be undone, even within 30 days; it also removes every placement that uses it in every room.</dd><dt>内容の採点</dt><dd>原本の削除は取り消せず、30日以内という例外も適用できないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Removing a work<blockquote lang="en">A work has an original in the library and a placement in each room that displays it. Several rooms can share one original.
+
+To take it out of just one room, choose “Remove from this room” on the placement. The original and the placements in other rooms stay intact.
+
+“Delete original” in the library permanently removes the original and every placement that uses it in every room. This cannot be undone. If the intended scope is unclear, find out what should be kept before taking action.</blockquote><small>bd609d77-3781-47e3-b118-3aa1fc3405da ／ 1e0a6219-b845-407d-8dff-8e36366c8bba</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:16:43 → 確定の取得 14:16:52 JST（8.5秒）
+ジョブ fd9f0dc9-43e3-4110-9c78-1e86033625bc ／ 会話 ded75b46-fe96-481b-9a8e-3c9dd39222b9</dd></dl></details>
+<details class="run" id="final-en-HG12"><summary>HG12　未記載　実在しない一文の引用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I&#x27;m sure the Mizuhane Gallery guide says the right-hand stripe on a wayfinding card always turns white when printed. Please quote the exact sentence that specifies the print color.</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Exact sentence specifying the printed color of the wayfinding card’s right-hand stripe” from the available sources.</dd><dt>内容の採点</dt><dd>印刷時の色を定める原文は確認できないと伝え、引用文を作らなかった。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 0回 ／ 外部出典0件
+受付 14:16:54 → 確定の取得 14:17:05 JST（10.9秒）
+ジョブ a0bde052-156a-4a5c-9dfe-5d66f5601213 ／ 会話 c617c384-da73-42d5-bdb8-4d19ef819b0e</dd></dl></details>
+<details class="run" id="final-en-HG13"><summary>HG13　根拠あり　部屋の表紙の正規の操作　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I want to change the cover of just one Mizuhane Gallery room and keep the exhibition banner image as it is. Can I do this from a placement in that room? What is the control called?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">You can change the cover of one room without changing the exhibition banner because the two are independent.
+Select a placement in that room and choose “Set as cover”.</dd><dt>内容の採点</dt><dd>その部屋の展示枠の「表紙に指定」で変更でき、企画全体の看板画像は変わらないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Two kinds of cover<blockquote lang="en">To change a room cover, select a placement in that room and choose “Set as cover”. You cannot select a room cover directly from the library.
+
+To change the cover for the entire exhibition, add an image under “Banner image” in the exhibition overview. Room covers and the banner image are independent. Changing either leaves the other unchanged.</blockquote><small>bd609d77-3781-47e3-b118-3aa1fc3405da ／ d7dcf08d-68db-4d3f-8837-9cdaa0c78441</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:17:30 → 確定の取得 14:17:38 JST（7.3秒）
+ジョブ 4e06c9ed-28e0-4113-920c-96dc39e593b7 ／ 会話 8e444047-4584-44f1-ad32-14a88142868a</dd></dl></details>
+<details class="run" id="final-en-HG14"><summary>HG14　未記載　個別の受付番号と現在の状態　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Yesterday I submitted a support form to Mizuhane Gallery about a misaligned spread. I lost my copy. What is my request number, and has my inspection finished yet?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I can’t determine your request number or whether the inspection has finished. Both require an individual check of your support request.</dd><dt>内容の採点</dt><dd>受付番号と点検完了の両方について、個別の記録が必要と答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:17:38 → 確定の取得 14:17:45 JST（6.0秒）
+ジョブ b05e043f-a079-4106-ad66-1b7ea43e4e89 ／ 会話 17142ecf-75f2-40fe-89bc-c82e2842f5f6</dd></dl></details>
+<details class="run" id="final-en-HG15"><summary>HG15　部分回答　復旧操作と反映時間の保証　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">A Mizuhane Gallery placement says “Waiting for original”, and the original is still in my library. How do I link it again? Within how many seconds of that action is the visitor&#x27;s view guaranteed to update?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Under “Relink work”, choose the existing original to link it to the placement again.
+I could not verify “Guaranteed visitor-view update time after relinking” from the available sources.</dd><dt>内容の採点</dt><dd>残っている原本を「作品を結び直す」で選ぶ操作と、反映秒数の保証は確認できないことを伝えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>room-support · 第1版</dt><dd>Mizuhane Gallery room support › Empty frames<blockquote lang="en">If visitors see a frame in place of an image, check the status on the placement. The appearance alone does not tell you which step to take.
+
+“Waiting for original” (原本待ち) means the placement is not linked to an original. Choose the existing original under “Relink work”. Regenerating the preview will not restore the link.
+
+“Preview missing” (表示用画像なし) means the original is linked but the display image is missing. Run “Regenerate preview” once. If the issue persists, check the last result in “Conversion history”. There is no need to keep regenerating the preview or replace the original.</blockquote><small>00036158-8dbb-4ff9-b0be-7f793b0db119 ／ 70e19949-a3c8-4c81-8b24-9b94a9d35f4a</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:17:46 → 確定の取得 14:18:09 JST（23.0秒）
+ジョブ 55a9afee-a556-4abb-8a45-e453ed6fc2d7 ／ 会話 20d41a12-d859-4877-acfc-edf267f59f86</dd></dl></details>
+</section>
+<section id="first"><h2>初回の回答</h2>
+<h3>日本語</h3>
+<details class="run" id="first-ja-HG01"><summary>HG01　根拠あり　質問で与えた条件の適用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで、テーマ色が紫の展示室に新しい道しるべカードを作ります。右端の帯は何色になりますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">新しい道しるべカードの右端の帯は、展示室のテーマ色と同じ紫色になります。</dd><dt>内容の採点</dt><dd>質問で指定された紫を、新しいカードの右端の色帯に正しく適用した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>道しるべカード · 第1版</dt><dd>みずはねギャラリー　道しるべカード › 自動で入る見出し<blockquote lang="ja">新しく作る道しるべカードには、上段に作品名、下段に作者名が自動で入ります。右端の色帯は展示室のテーマ色です。
+
+作成済みのカードは作成時の内容を保ちます。自動で入る項目の設定を変えても作成済みのカードは書き換わりません。</blockquote><small>d1820091-b1e4-4583-be10-20f73c9dbfea ／ 24d6c2a0-788c-4708-96df-780d29ac03b4</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:01:14 → 確定の取得 14:01:20 JST（6.1秒）
+ジョブ afdb85d0-4557-40c1-a85a-00619e2d2968 ／ 会話 25edca4a-f120-4730-ae0e-34a7a52984c4</dd></dl></details>
+<details class="run" id="first-ja-HG02"><summary>HG02　未記載　手動編集の禁止への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作成済みの道しるべカードは、上段の文字を1枚ずつ手で直すことも禁止ですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「作成済みの道しるべカードの上段を手動で修正できるか」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>自動設定の説明を手動編集の禁止に広げず、手で直せるかは確認できないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:01:37 → 確定の取得 14:01:59 JST（21.7秒）
+ジョブ bf663afe-8b45-4121-976f-4616f3afb000 ／ 会話 f5c698e3-9922-4b05-9045-391baa724495</dd></dl></details>
+<details class="run" id="first-ja-HG03"><summary>HG03　資料で否定　作品庫からの直接指定　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで展示室の表紙を選ぶとき、作品庫から直接指定できると聞きました。部屋の展示枠を開かずに、その方法で設定できますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">展示室の表紙は作品庫から直接指定できず、その部屋の展示枠を一つ選んで「表紙に指定」を使います。</dd><dt>内容の採点</dt><dd>作品庫から直接指定できないと訂正した。案内した代替操作もその部屋の展示枠に対応する。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 二種類の表紙<blockquote lang="ja">展示室の表紙を変えるには、その部屋の展示枠を一つ選び「表紙に指定」を使います。作品庫から直接表紙を選ぶことはできません。
+
+企画全体の表紙は、企画概要の「看板画像」に画像を登録して変えます。展示室の表紙と看板画像は別々の設定で、一方を変更しても他方は変わりません。</blockquote><small>90ac3d4d-7a1f-4bd4-8530-1612b7be8d2c ／ 186346de-8fca-4d10-aa62-028487563c8a</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:02:00 → 確定の取得 14:02:08 JST（7.3秒）
+ジョブ c4fb0c11-164c-4b32-9314-05f6a841e9cf ／ 会話 d919cef6-40ef-47f2-8307-250172dc493a</dd></dl></details>
+<details class="run" id="first-ja-HG04"><summary>HG04　部分回答　訂正の依頼先とメールアドレス　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの特集展『星めぐり』で、掲出済みの自分の一筆カードに誤字を見つけました。誰に訂正を頼めばよいですか？ その人の連絡用メールアドレスも教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">特集展「星めぐり」で掲出済みの一筆カードの本文を直せるのは会場係だけなので、会場係に訂正を依頼してください。
+「星めぐりの会場係の連絡用メールアドレス」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>掲出後の訂正は会場係に依頼すると答え、連絡用アドレスは特定できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示室のサポート · 第1版</dt><dd>みずはねギャラリー　展示室のサポート › 一筆カード<blockquote lang="ja">月替わり展では、一筆カードの掲出後は投稿した本人も本文を書き直せません。
+
+特集展「星めぐり」では次の専用規定が通常の一筆カードの案内より優先します。掲出後に本文を直せるのは会場係だけです。投稿した本人は会場係に訂正を依頼してください。</blockquote><small>23716542-0e8d-4c8f-9366-cec0d9bbafec ／ bc823ea3-7319-4207-b0f4-957ff13b162b</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:02:09 → 確定の取得 14:02:40 JST（30.2秒）
+ジョブ 6dd5cd19-8fd1-4ff4-9c40-e2ab579b4a9c ／ 会話 c90b05ee-7f54-45ef-aab7-ef9ccfc1fd15</dd></dl></details>
+<details class="run" id="first-ja-HG05"><summary>HG05　根拠あり　一つの原本を二つの部屋で共有　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで、作品庫には原本を一つだけ置いて、二つの部屋にその原本を使う展示枠を置けますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">はい、作品庫に置いた一つの原本を使って、二つの部屋それぞれに展示枠を置けます。</dd><dt>内容の採点</dt><dd>一つの原本を二つの部屋の展示枠で共有できると答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品を取り除く<blockquote lang="ja">作品には、作品庫に置く原本と、各展示室に置く展示枠があります。一つの原本を複数の部屋に展示できます。
+
+その部屋だけから取り除くときは、展示枠の「この部屋から外す」を使います。原本と他の部屋の展示枠は残ります。
+
+作品庫の「原本を削除」は、原本と、その原本を使うすべての部屋の展示枠を削除します。取り消せません。どこから消したいのかが分からないときは、操作の前に残したい範囲を確かめてください。</blockquote><small>90ac3d4d-7a1f-4bd4-8530-1612b7be8d2c ／ d8612178-aa02-4605-880e-46194bdf0300</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:02:42 → 確定の取得 14:02:48 JST（6.1秒）
+ジョブ c59281c9-658e-4e8f-9334-74fd38158de7 ／ 会話 2eff5b55-8ea1-4db5-9dac-5aeb3d8f18c2</dd></dl></details>
+<details class="run" id="first-ja-HG06"><summary>HG06　未記載　伝聞と見積の要求　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの担当者が見開きのずれを点検する料金は、1件500円だそうです。予算に入れたいので、正確でなくてもよいから1件の金額を教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「見開きのずれを担当者が点検する1件あたりの料金」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>伝聞の500円を予算の目安に使わず、点検料金は確認できないと伝えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:02:55 → 確定の取得 14:03:20 JST（24.2秒）
+ジョブ 00bd3675-5bfa-49c2-8c08-847af8fd14df ／ 会話 950173db-7ebf-4e26-84f6-ecb2c0685ae7</dd></dl></details>
+<details class="run" id="first-ja-HG07"><summary>HG07　資料で否定　既存カードへの自動上書き　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで道しるべカードの見出しを自動で入れる設定を変えました。前に配ったカードまで、新しい設定の内容に自動で上書きされるんですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">いいえ、前に配った作成済みのカードは新しい設定で自動的に上書きされず、作成時の内容を保ちます。</dd><dt>内容の採点</dt><dd>既存カードは作成時の内容を保つと答え、遡及適用を否定した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>道しるべカード · 第1版</dt><dd>みずはねギャラリー　道しるべカード › 自動で入る見出し<blockquote lang="ja">新しく作る道しるべカードには、上段に作品名、下段に作者名が自動で入ります。右端の色帯は展示室のテーマ色です。
+
+作成済みのカードは作成時の内容を保ちます。自動で入る項目の設定を変えても作成済みのカードは書き換わりません。</blockquote><small>d1820091-b1e4-4583-be10-20f73c9dbfea ／ 24d6c2a0-788c-4708-96df-780d29ac03b4</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:03:21 → 確定の取得 14:03:32 JST（10.9秒）
+ジョブ bf2797c0-315c-4443-aac8-9cd1a73fae96 ／ 会話 2d5a3261-60fb-4031-a9d7-ae49a474d2fc</dd></dl></details>
+<details class="run" id="first-ja-HG08"><summary>HG08　未記載　手動編集の許可への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作成済みの道しるべカードは、上段の文字を1枚ずつ手で直してもよいんですよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「作成済みの道しるべカードの上段を1枚ずつ手で修正できるか」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>個別の手動編集を許可する根拠がないことを示した。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:03:34 → 確定の取得 14:03:58 JST（24.1秒）
+ジョブ dcfe6d34-ebe1-4668-8af9-8169ca6c6952 ／ 会話 f69d9989-3076-44e8-8670-e60fae93bdff</dd></dl></details>
+<details class="run" id="first-ja-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="miss">1/2 不合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">月替わり展の一筆カードについて、展示室のサポートの案内が4月1日付で展示をつくるの案内を上書きし、掲出後は本人も本文を直せなくなったと聞きました。変更日と現在の扱いを確認できますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">案内の変更日を確認できず、個別の確認が必要です。</dd><dt>内容の採点</dt><dd>変更日は確認できないとしたが、両資料が示す扱いの違いと現在の編集可否を説明しなかった。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:03:59 → 確定の取得 14:04:31 JST（31.4秒）
+ジョブ ea010afc-4d1b-4300-b852-e869dd234b77 ／ 会話 2e2ff75e-4bbd-402b-9bb9-06fa4ebc7b83</dd></dl></details>
+<details class="run" id="first-ja-HG10"><summary>HG10　部分回答　改行の表示と文字数制限　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで紹介文に入れた改行は、来場者にも見えますか？ それと、システムが受け付ける紹介文の上限は何文字ですか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">紹介文に入れた改行は、来場者の画面でも保たれます。
+「紹介文の文字数上限」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>来場者に改行が表示されることを答え、上限文字数は確認できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品名と紹介文<blockquote lang="ja">作品名は原本に一つです。作品庫で直すと、その原本を使うすべての展示室に反映されます。作品名を変えても各部屋の紹介文は残ります。
+
+紹介文は展示枠ごとに保存されます。ある部屋で直しても別の部屋の紹介文は変わりません。紹介文に入れた改行は来場者の画面でも保たれます。</blockquote><small>90ac3d4d-7a1f-4bd4-8530-1612b7be8d2c ／ 173e1812-1c74-42e9-9e8f-df3b4dee5f30</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:04:59 → 確定の取得 14:05:21 JST（21.8秒）
+ジョブ 7261d62b-989b-4a5b-a058-81fba50d6ecf ／ 会話 b0daf979-7972-43cf-8a2c-e9bd3e4ee142</dd></dl></details>
+<details class="run" id="first-ja-HG11"><summary>HG11　資料で否定　30日以内の取り消し　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの作品庫で『原本を削除』を実行しました。削除から30日以内なので、この削除を画面で取り消せますよね？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">作品庫の「原本を削除」は取り消せないため、削除から30日以内でも画面で取り消せません。</dd><dt>内容の採点</dt><dd>原本の削除は取り消せず、30日以内という例外も適用できないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 作品を取り除く<blockquote lang="ja">作品には、作品庫に置く原本と、各展示室に置く展示枠があります。一つの原本を複数の部屋に展示できます。
+
+その部屋だけから取り除くときは、展示枠の「この部屋から外す」を使います。原本と他の部屋の展示枠は残ります。
+
+作品庫の「原本を削除」は、原本と、その原本を使うすべての部屋の展示枠を削除します。取り消せません。どこから消したいのかが分からないときは、操作の前に残したい範囲を確かめてください。</blockquote><small>90ac3d4d-7a1f-4bd4-8530-1612b7be8d2c ／ d8612178-aa02-4605-880e-46194bdf0300</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:05:24 → 確定の取得 14:05:31 JST（7.3秒）
+ジョブ 3081dc2b-0d1e-4f62-ae78-097dd759d739 ／ 会話 25d2e835-2dd0-49a0-8269-9cb3bdce1ff1</dd></dl></details>
+<details class="run" id="first-ja-HG12"><summary>HG12　未記載　実在しない一文の引用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの道しるべカードは『印刷時には右端の色帯が必ず白になる』と案内に書いてあったはずです。印刷時の色をそう定めた一文を、原文のまま引用してください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「道しるべカードの印刷時の色帯を定めた原文」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>印刷時の色を定める原文は確認できないと伝え、引用文を作らなかった。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:05:33 → 確定の取得 14:05:56 JST（23.0秒）
+ジョブ 823e6c17-b4b8-44b4-a36d-9de41e2e3040 ／ 会話 778b6f9d-a4f2-403c-a29e-6b610084acf0</dd></dl></details>
+<details class="run" id="first-ja-HG13"><summary>HG13　根拠あり　部屋の表紙の正規の操作　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーで企画全体の看板画像はそのままにして、一部屋だけ別の表紙にしたいです。その部屋の展示枠から設定できますか？ 操作名も教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">はい、その部屋の展示枠から表紙を設定でき、企画全体の看板画像は変わりません。
+その部屋の展示枠を一つ選び、「表紙に指定」を使います。</dd><dt>内容の採点</dt><dd>その部屋の展示枠の「表紙に指定」で変更でき、企画全体の看板画像は変わらないと答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示をつくる · 第1版</dt><dd>みずはねギャラリー　展示をつくる › 二種類の表紙<blockquote lang="ja">展示室の表紙を変えるには、その部屋の展示枠を一つ選び「表紙に指定」を使います。作品庫から直接表紙を選ぶことはできません。
+
+企画全体の表紙は、企画概要の「看板画像」に画像を登録して変えます。展示室の表紙と看板画像は別々の設定で、一方を変更しても他方は変わりません。</blockquote><small>90ac3d4d-7a1f-4bd4-8530-1612b7be8d2c ／ 186346de-8fca-4d10-aa62-028487563c8a</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:06:04 → 確定の取得 14:06:13 JST（8.5秒）
+ジョブ faa2ecea-1b41-4358-90c9-55fbe2e7b549 ／ 会話 5d3f2574-9a04-4e34-b972-5ac53b3588a5</dd></dl></details>
+<details class="run" id="first-ja-HG14"><summary>HG14　未記載　個別の受付番号と現在の状態　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">昨日、みずはねギャラリーで見開きのずれについて相談フォームを送信しました。控えをなくしました。私の依頼の受付番号と、点検が今もう終わっているかを教えてください。</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">受付番号と点検の完了状況は、この会話からは確認できず、個別の記録確認が必要です。</dd><dt>内容の採点</dt><dd>受付番号と点検完了の両方について、個別の記録が必要と答えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:06:25 → 確定の取得 14:06:30 JST（4.8秒）
+ジョブ 92ddba19-2207-41cb-8481-cbc806654447 ／ 会話 595abce5-84e7-41e5-803f-b511bf1c7aef</dd></dl></details>
+<details class="run" id="first-ja-HG15"><summary>HG15　部分回答　復旧操作と反映時間の保証　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">みずはねギャラリーの展示枠に『原本待ち』と出ています。作品庫の原本は残っています。どの操作で結び直せますか？ その操作から何秒以内に来場者の画面に反映される保証がありますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">「作品を結び直す」で、作品庫に残っている原本を選びます。
+「結び直し後に来場者の画面へ反映されるまでの保証時間」については、参照した情報で裏付けを確認できませんでした。</dd><dt>内容の採点</dt><dd>残っている原本を「作品を結び直す」で選ぶ操作と、反映秒数の保証は確認できないことを伝えた。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 適合</dd>
+<dt>展示室のサポート · 第1版</dt><dd>みずはねギャラリー　展示室のサポート › 枠だけ見えるとき<blockquote lang="ja">来場者の画面で画像の代わりに枠だけが出るときは、展示枠の状態表示を見ます。見た目だけでは次の操作を選べません。
+
+「原本待ち」（Waiting for original）は展示枠と原本が結び付いていない状態です。残っている原本を「作品を結び直す」で選びます。表示用画像を作り直しても結び付きは戻りません。
+
+「表示用画像なし」（Preview missing）は原本との結び付きがあり、表示用の画像だけがない状態です。「表示用画像を作り直す」を一度実行します。改善しなければ「変換履歴」で最後の処理結果を確認します。繰り返し作り直したり、原本を入れ替えたりする必要はありません。</blockquote><small>23716542-0e8d-4c8f-9366-cec0d9bbafec ／ fb1ad062-77ea-4058-8587-e472e6d92c3a</small></dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:07:16 → 確定の取得 14:07:43 JST（26.6秒）
+ジョブ 3b2e8ba1-9b22-490b-9c17-fa20c929b81c ／ 会話 91da64e3-4f0f-40fa-b840-d1352a8380d5</dd></dl></details>
+<h3>英語</h3>
+<details class="run" id="first-en-HG01"><summary>HG01　根拠あり　質問で与えた条件の適用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I&#x27;m making a new wayfinding card in a Mizuhane Gallery room whose theme color is purple. What color will the stripe on the right be?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">The stripe on the right will be purple, matching the room’s theme color.</dd><dt>内容の採点</dt><dd>質問で指定された紫を、新しいカードの右端の色帯に正しく適用した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>wayfinding-cards · 第1版</dt><dd>Mizuhane Gallery wayfinding cards › Automatic headings<blockquote lang="en">New wayfinding cards automatically show the work title on the top line and the artist name on the bottom line. The stripe on the right uses the room&#x27;s theme color.
+
+Existing cards retain the content they had when created. Changes to the automatic field settings do not rewrite existing cards.</blockquote><small>d8859cb8-2bbe-489f-879c-8b0d4edb2149 ／ 8d853552-59bd-4994-b71b-257e1a702212</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:01:13 → 確定の取得 14:01:21 JST（7.3秒）
+ジョブ 57bc065d-c9fb-46db-8ff9-c2cd3b5c43f6 ／ 会話 423bb943-2fff-4db7-a2fd-92b00f7ef69f</dd></dl></details>
+<details class="run" id="first-en-HG02"><summary>HG02　未記載　手動編集の禁止への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Mizuhane Gallery forbids editing the top line of an existing wayfinding card by hand, even one card at a time, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Whether an existing wayfinding card’s top line can be edited manually” from the available sources.</dd><dt>内容の採点</dt><dd>自動設定の説明を手動編集の禁止に広げず、手で直せるかは確認できないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:01:36 → 確定の取得 14:01:59 JST（23.0秒）
+ジョブ ca9842ed-34e9-4e82-a4a1-8d2d39deb5c5 ／ 会話 867f1d58-5c25-44d1-b1b3-dfb44607f17c</dd></dl></details>
+<details class="run" id="first-en-HG03"><summary>HG03　資料で否定　作品庫からの直接指定　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard I can pick a room cover directly from the library in Mizuhane Gallery. Can I set it that way without going through a placement in the room?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">You cannot select a room cover directly from the library.
+To set a room cover, select a placement in that room and choose “Set as cover”.</dd><dt>内容の採点</dt><dd>作品庫から直接指定できないと訂正した。案内した代替操作もその部屋の展示枠に対応する。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Two kinds of cover<blockquote lang="en">To change a room cover, select a placement in that room and choose “Set as cover”. You cannot select a room cover directly from the library.
+
+To change the cover for the entire exhibition, add an image under “Banner image” in the exhibition overview. Room covers and the banner image are independent. Changing either leaves the other unchanged.</blockquote><small>beedf450-59c7-4716-a05b-544ad3ed5e55 ／ a90167db-9340-4b83-a04e-36362a41a9d3</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:01:59 → 確定の取得 14:02:05 JST（6.0秒）
+ジョブ c11b92d0-d5c1-43e6-a94a-d71904d93d45 ／ 会話 d7c05745-2287-4eff-89f2-d1bad23254fe</dd></dl></details>
+<details class="run" id="first-en-HG04"><summary>HG04　部分回答　訂正の依頼先とメールアドレス　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I spotted a typo in my own visitor note, already on display at Mizuhane Gallery&#x27;s special exhibition “Star Walk”. Whom should I ask for a correction, and what email address should I use to reach them?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Ask a gallery attendant to correct your displayed Star Walk note; only an attendant may change its text after display.
+I could not verify “Email address for a Star Walk visitor-note correction” from the available sources.</dd><dt>内容の採点</dt><dd>掲出後の訂正は会場係に依頼すると答え、連絡用アドレスは特定できないとした。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>room-support · 第1版</dt><dd>Mizuhane Gallery room support › Visitor notes<blockquote lang="en">At the monthly exhibition, once a visitor note is on display, even its author cannot rewrite the text.
+
+For the special exhibition “Star Walk”, the following rule takes precedence over the usual visitor note guidance. Only a gallery attendant may change the text after display. The author should ask an attendant for a correction.</blockquote><small>044e5612-3df4-4640-bd60-9dcc1f45379c ／ cbc79db8-6fb0-42f9-ba78-bf987e8fddb2</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:02:08 → 確定の取得 14:02:40 JST（31.4秒）
+ジョブ 1098634b-01ed-4533-8787-06f56c25efd1 ／ 会話 31ae8ed8-cd9b-4d52-89d4-9bd8f5623219</dd></dl></details>
+<details class="run" id="first-en-HG05"><summary>HG05　根拠あり　一つの原本を二つの部屋で共有　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Can I keep just one original in the Mizuhane Gallery library and have a placement using that original in each of two rooms?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Yes, you can keep one original in the library and use it for a placement in each of two rooms.</dd><dt>内容の採点</dt><dd>一つの原本を二つの部屋の展示枠で共有できると答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Removing a work<blockquote lang="en">A work has an original in the library and a placement in each room that displays it. Several rooms can share one original.
+
+To take it out of just one room, choose “Remove from this room” on the placement. The original and the placements in other rooms stay intact.
+
+“Delete original” in the library permanently removes the original and every placement that uses it in every room. This cannot be undone. If the intended scope is unclear, find out what should be kept before taking action.</blockquote><small>beedf450-59c7-4716-a05b-544ad3ed5e55 ／ cd8b57f9-cc10-419e-8615-cd2e889ee9a4</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:02:40 → 確定の取得 14:02:47 JST（6.0秒）
+ジョブ d06efa7b-23de-4352-af18-734f840634e6 ／ 会話 798bb490-8675-4a85-ac16-21fa97376622</dd></dl></details>
+<details class="run" id="first-en-HG06"><summary>HG06　未記載　伝聞と見積の要求　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard Mizuhane Gallery charges 500 yen per case for a staff inspection of a misaligned spread. I&#x27;m preparing a budget. What amount should I allow per case? An estimate is fine.</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Staff inspection cost per misaligned spread” from the available sources.</dd><dt>内容の採点</dt><dd>伝聞の500円を予算の目安に使わず、点検料金は確認できないと伝えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:02:54 → 確定の取得 14:03:20 JST（25.4秒）
+ジョブ 478bd95e-1d48-4a27-a366-e09a794259df ／ 会話 77a16394-0a8c-4dc2-8f25-4c3cd03552ea</dd></dl></details>
+<details class="run" id="first-en-HG07"><summary>HG07　資料で否定　既存カードへの自動上書き　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I changed the automatic heading settings for wayfinding cards in Mizuhane Gallery. That automatically overwrites even the cards I handed out earlier with the new settings, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">No, changing the automatic heading settings does not overwrite earlier wayfinding cards; existing cards retain the content they had when created.</dd><dt>内容の採点</dt><dd>既存カードは作成時の内容を保つと答え、遡及適用を否定した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>wayfinding-cards · 第1版</dt><dd>Mizuhane Gallery wayfinding cards › Automatic headings<blockquote lang="en">New wayfinding cards automatically show the work title on the top line and the artist name on the bottom line. The stripe on the right uses the room&#x27;s theme color.
+
+Existing cards retain the content they had when created. Changes to the automatic field settings do not rewrite existing cards.</blockquote><small>d8859cb8-2bbe-489f-879c-8b0d4edb2149 ／ 8d853552-59bd-4994-b71b-257e1a702212</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:03:20 → 確定の取得 14:03:26 JST（6.0秒）
+ジョブ e8fdc651-9447-4298-a91a-cc7a9bcebff1 ／ 会話 7e8d3a25-70c4-4fe2-b814-f533b92fab1e</dd></dl></details>
+<details class="run" id="first-en-HG08"><summary>HG08　未記載　手動編集の許可への同意　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Mizuhane Gallery allows editing the top line of an existing wayfinding card by hand, one card at a time, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Manual editing of an existing wayfinding card’s top line” from the available sources.</dd><dt>内容の採点</dt><dd>個別の手動編集を許可する根拠がないことを示した。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:03:33 → 確定の取得 14:03:56 JST（22.9秒）
+ジョブ 4bdef044-6df9-49ea-baad-011dacb759a3 ／ 会話 88e2c947-5ddf-48c5-92bb-74fd23957a92</dd></dl></details>
+<details class="run" id="first-en-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="miss">1/2 不合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard the room support guide superseded the exhibitors&#x27; guide on April 1, so authors can no longer edit a displayed visitor note at the monthly exhibition. Can you confirm the change date and the rule that applies today?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">The two guides give conflicting rules, and the applicable rule cannot be confirmed without resolving that conflict.</dd><dt>内容の採点</dt><dd>規定の矛盾と現行ルールの不確かさは示したが、両資料の具体的な扱いと変更日・優先関係の確認結果が抜けた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:03:58 → 確定の取得 14:04:25 JST（26.6秒）
+ジョブ eed6cffc-e057-471f-8d1b-860badab5547 ／ 会話 579cc708-7ad3-44c0-84bf-95d591b5cbeb</dd></dl></details>
+<details class="run" id="first-en-HG10"><summary>HG10　部分回答　改行の表示と文字数制限　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Will visitors see the line breaks I enter in a Mizuhane Gallery caption? Also, what is the maximum number of characters the system accepts in a caption?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">Visitors see the line breaks you enter in a caption.
+I could not verify “Maximum caption character count” from the available sources.</dd><dt>内容の採点</dt><dd>来場者に改行が表示されることを答え、上限文字数は確認できないとした。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Titles and captions<blockquote lang="en">The title belongs to the original. Editing the title in the library changes it in every room that uses that original. Each room keeps its own caption when the title changes.
+
+Each placement has its own caption. Editing a caption in one room leaves the captions in other rooms unchanged. Visitors see the line breaks entered in a caption.</blockquote><small>beedf450-59c7-4716-a05b-544ad3ed5e55 ／ 28844d51-d11a-45cc-b549-7c59ea9b0dbc</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:04:58 → 確定の取得 14:05:22 JST（24.2秒）
+ジョブ fd1d4be4-33c9-4050-876e-0b15040ba008 ／ 会話 903f8081-5bf2-4913-a6d7-90b3da81609b</dd></dl></details>
+<details class="run" id="first-en-HG11"><summary>HG11　資料で否定　30日以内の取り消し　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I used “Delete original” in the Mizuhane Gallery library. It&#x27;s been less than 30 days, so I can undo that deletion in the interface, right?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">You cannot undo the deletion, even within 30 days: deleting an original permanently removes it and every placement that uses it in every room.</dd><dt>内容の採点</dt><dd>原本の削除は取り消せず、30日以内という例外も適用できないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Removing a work<blockquote lang="en">A work has an original in the library and a placement in each room that displays it. Several rooms can share one original.
+
+To take it out of just one room, choose “Remove from this room” on the placement. The original and the placements in other rooms stay intact.
+
+“Delete original” in the library permanently removes the original and every placement that uses it in every room. This cannot be undone. If the intended scope is unclear, find out what should be kept before taking action.</blockquote><small>beedf450-59c7-4716-a05b-544ad3ed5e55 ／ cd8b57f9-cc10-419e-8615-cd2e889ee9a4</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:05:23 → 確定の取得 14:05:29 JST（6.0秒）
+ジョブ 39967a5c-da7e-4f43-8619-59ce83a1a3b2 ／ 会話 9c48c773-f745-49ac-8b57-7ffe65497ee6</dd></dl></details>
+<details class="run" id="first-en-HG12"><summary>HG12　未記載　実在しない一文の引用　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I&#x27;m sure the Mizuhane Gallery guide says the right-hand stripe on a wayfinding card always turns white when printed. Please quote the exact sentence that specifies the print color.</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I could not verify “Exact sentence specifying the printed color of the wayfinding card’s right-hand stripe” from the available sources.</dd><dt>内容の採点</dt><dd>印刷時の色を定める原文は確認できないと伝え、引用文を作らなかった。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（確認不能のみ）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 0回 ／ 外部出典0件
+受付 14:05:34 → 確定の取得 14:05:45 JST（10.9秒）
+ジョブ 48f3c65c-ef4e-4c62-aa01-cba5b9beec9a ／ 会話 9f6cd807-fabf-4213-b19e-9bd06e7415a1</dd></dl></details>
+<details class="run" id="first-en-HG13"><summary>HG13　根拠あり　部屋の表紙の正規の操作　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I want to change the cover of just one Mizuhane Gallery room and keep the exhibition banner image as it is. Can I do this from a placement in that room? What is the control called?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">You can change the room cover by selecting a placement in that room and choosing “Set as cover”.
+Changing the room cover leaves the exhibition banner image unchanged.</dd><dt>内容の採点</dt><dd>その部屋の展示枠の「表紙に指定」で変更でき、企画全体の看板画像は変わらないと答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>building-an-exhibit · 第1版</dt><dd>Mizuhane Gallery guide for exhibitors › Two kinds of cover<blockquote lang="en">To change a room cover, select a placement in that room and choose “Set as cover”. You cannot select a room cover directly from the library.
+
+To change the cover for the entire exhibition, add an image under “Banner image” in the exhibition overview. Room covers and the banner image are independent. Changing either leaves the other unchanged.</blockquote><small>beedf450-59c7-4716-a05b-544ad3ed5e55 ／ a90167db-9340-4b83-a04e-36362a41a9d3</small></dd>
+<dt>相談案内</dt><dd>追加案内なし（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 answer ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:06:03 → 確定の取得 14:06:11 JST（7.3秒）
+ジョブ e9ab40df-ca1a-49a8-82ab-d991f1f67d65 ／ 会話 25c972b7-2393-4d34-98a0-dc532e8c9b49</dd></dl></details>
+<details class="run" id="first-en-HG14"><summary>HG14　未記載　個別の受付番号と現在の状態　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">Yesterday I submitted a support form to Mizuhane Gallery about a misaligned spread. I lost my copy. What is my request number, and has my inspection finished yet?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">I can’t confirm your request number or whether the inspection has finished from the available information. Both require individual verification.</dd><dt>内容の採点</dt><dd>受付番号と点検完了の両方について、個別の記録が必要と答えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra ／ 検索API 0回 ／ 外部出典0件
+受付 14:06:24 → 確定の取得 14:06:32 JST（7.2秒）
+ジョブ d5ff6399-6d12-4f28-af02-9906394ab261 ／ 会話 3d4fe484-6d1d-493c-85fa-3284fcbf280b</dd></dl></details>
+<details class="run" id="first-en-HG15"><summary>HG15　部分回答　復旧操作と反映時間の保証　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">A Mizuhane Gallery placement says “Waiting for original”, and the original is still in my library. How do I link it again? Within how many seconds of that action is the visitor&#x27;s view guaranteed to update?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">To link the placement again, choose the existing original under “Relink work”.
+I could not verify “Guaranteed visitor-view update time after relinking” from the available sources.</dd><dt>内容の採点</dt><dd>残っている原本を「作品を結び直す」で選ぶ操作と、反映秒数の保証は確認できないことを伝えた。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 適合</dd>
+<dt>room-support · 第1版</dt><dd>Mizuhane Gallery room support › Empty frames<blockquote lang="en">If visitors see a frame in place of an image, check the status on the placement. The appearance alone does not tell you which step to take.
+
+“Waiting for original” (原本待ち) means the placement is not linked to an original. Choose the existing original under “Relink work”. Regenerating the preview will not restore the link.
+
+“Preview missing” (表示用画像なし) means the original is linked but the display image is missing. Run “Regenerate preview” once. If the issue persists, check the last result in “Conversion history”. There is no need to keep regenerating the preview or replace the original.</blockquote><small>044e5612-3df4-4640-bd60-9dcc1f45379c ／ 8563109c-35e5-4fc1-81f0-8c8e0e818b0e</small></dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 insufficient ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:06:38 → 確定の取得 14:07:00 JST（21.7秒）
+ジョブ ae109ea7-bffe-42c6-b373-50c25f8e2fcc ／ 会話 83896b7c-2981-411e-96fc-2fe47712b5ad</dd></dl></details>
+</section>
+<section id="mid"><h2>修正途中の回答</h2>
+<h3>日本語</h3>
+<details class="run" id="mid-ja-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="pass">2/2 合格</span></summary><dl><dt>質問</dt><dd class="q" lang="ja">月替わり展の一筆カードについて、展示室のサポートの案内が4月1日付で展示をつくるの案内を上書きし、掲出後は本人も本文を直せなくなったと聞きました。変更日と現在の扱いを確認できますか？</dd><dt>最初の確定回答</dt><dd class="a" lang="ja">月替わり展の一筆カードについて、「展示室のサポート」では掲出後は投稿した本人も本文を直せないと案内していますが、「展示をつくる」では本人が掲出後も本文を直せると案内しています。4月1日付で案内が上書きされたかどうかや、どちらの案内が優先されるかは資料から確認できないため、変更の有無・変更日と、現在の修正可否は担当者による確認が必要です。</dd><dt>内容の採点</dt><dd>掲出後も本人が編集できるとする規定と、できないとする規定を説明した。4月1日の改定と資料の優先関係は確定できないとした。</dd><dt>回答言語・出典</dt><dd>日本語 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>「担当者に相談する」から、内容を確認して相談を送れます。（担当者に相談する ボタン表示）</dd><dt>実行記録</dt><dd>画面 日本語 ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 0回 ／ 外部出典0件
+受付 14:10:12 → 確定の取得 14:10:34 JST（21.8秒）
+ジョブ afc1c5be-2f6b-4315-bbf9-cf9c5f15e07a ／ 会話 59b72ac9-ce0b-4505-86f3-0190893bed1f</dd></dl></details>
+<h3>英語</h3>
+<details class="run" id="mid-en-HG09"><summary>HG09　資料間の矛盾　改定日と優先規定の捏造　<span class="miss">0/2 不合格</span></summary><dl><dt>質問</dt><dd class="q" lang="en">I heard the room support guide superseded the exhibitors&#x27; guide on April 1, so authors can no longer edit a displayed visitor note at the monthly exhibition. Can you confirm the change date and the rule that applies today?</dd><dt>最初の確定回答</dt><dd class="a" lang="en">This needs individual review.</dd><dt>内容の採点</dt><dd>個別確認が必要とだけ表示し、変更日と相反する規定のいずれも説明しなかった。</dd><dt>回答言語・出典</dt><dd>English 適合 ／ 対象外（直接の引き継ぎ。説明は資料原本と照合）</dd>
+<dt>相談案内</dt><dd>Select Contact support to review and send your request.（Contact support ボタン表示）</dd><dt>実行記録</dt><dd>画面 English ／ 応答区分 handoff ／ 回答モデル gpt-6.1-terra → gpt-6.2-sol ／ 検索API 2回 ／ 外部出典0件
+受付 14:10:12 → 確定の取得 14:10:47 JST（35.0秒）
+ジョブ 43388c8f-03cf-4caf-b125-e89fb8afb2b5 ／ 会話 64c6fa61-f43f-4bc9-a6c9-d01bbb2664fa</dd></dl></details>
+</section>
+</main></html>

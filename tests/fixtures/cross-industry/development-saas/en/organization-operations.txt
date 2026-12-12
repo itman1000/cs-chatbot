@@ -1,0 +1,23 @@
+# Kazaori Works organization guide
+
+## Members and editor seats
+
+Organization members are editors or viewers. One account may join several workrooms. Only an editor who has joined occupies a seat. Each person counts once across the organization. An unaccepted invitation takes no seat.
+
+Changing an editor to a viewer under “Members” removes editing access in every workroom immediately. The member can still view the workrooms. To withdraw a pending invitation, choose “Withdraw invitation” under “Invitations”.
+
+## Transferring organization ownership
+
+An organization always has one owner. The current owner selects an editor who has already joined under “Transfer ownership”. The nominated editor must select “Accept ownership” within 24 hours to complete the transfer. The current owner retains authority until acceptance. A workroom administrator cannot start a transfer solely by virtue of that role.
+
+## Duplicating a workroom
+
+“Duplicate workroom” copies the current form definitions and their order to a new workroom. Previous responses, invited members and shared links stay in the original workroom. Subsequent form edits in the copy do not affect the original.
+
+## Pausing and shared links
+
+Pausing a workroom stops new shared links and submissions. Existing shared links still allow viewing until they expire. To stop viewing immediately, revoke the relevant link under “Shared links”. That list remains available while the workroom is paused.
+
+## Scheduled runs
+
+“Skip next” skips one upcoming occurrence of a recurring run. Later occurrences keep their original schedule. It does not affect a run already marked “Queued”. To cancel that one queued run, find its row under “Run history” and select “Remove from queue”. This control is unavailable once the run has started.
