@@ -1,0 +1,160 @@
+cs-chatbot 実LLM回答テスト（日英別）
+
+このリポジトリの現行アプリで、テスト資料のアップロード、取り込み、公開、実際のLLM APIによる回答、出典の確認までを実行してください。日本語の質問には日本語版の資料だけを、英語の質問には英語版の資料だけを使い、回答も質問と同じ言語になっているかを確認してください。
+
+対象の指定がなければ、1モデルにつき日本語・英語の両方を実施します。各言語は基本6問とAWS応用15問の計21問です。Q14だけ2通送るため各言語22送信、日英合計42問・44送信です。再試行や調査を含む実際のAPI呼び出し回数は、確認できた範囲で別に記録してください。
+
+■ 事前準備
+
+1. LLM_GUIDE.md、README.md、受け入れテスト仕様書.mdを読み、対象コミットと作業ツリーの状態を確認してください。環境の指定がなければ pnpm run demo:live を使います。既存のデモは停止せず、必要に応じて空いているHOST_PORTとWIDGET_PORTを使って別に起動してください。
+2. 指定された回答モデルを使い、指定がなければ設定済みのAPIキーで利用できる1モデルを選びます。回答言語は「質問の言語に合わせる」、検証失敗時の再試行モデルは「再試行しない」にします。表示言語と回答言語の設定を区別し、言語間で回答モデルや制限時間をそろえます。複数モデルの比較ではモデルだけを変え、各モデルで優先参照先の登録前後の条件もそろえてください。
+3. 画像・スキャンPDFのOCRと一般Web検索にはOpenAIのキーが必要です。キーは設定の有無のみ確認し、OCR設定、実際の回答モデルID、取得できた利用量を記録します。キー不足や利用制限で実施できない場合は、影響するケースと理由を残し、独立して試せるケースを続けてください。
+
+■ ボットと取り込み対象
+
+初期資料のあるデモボットは使わず、言語ごとに基本・画像・AWS応用の3ボットを新規作成します。以下の各行は左が日本語版、右が英語版です。各ボットには指定した言語とグループのファイルだけを公開してください。フォルダを再帰的に一括登録しないでください。
+
+基本と画像の日本語版は tests/fixtures/ 直下、英語版は tests/fixtures/en/ 直下です。
+
+JA-basic / EN-basic（各5ファイル）
+F01  集荷受付.txt  |  pickup-requests.txt
+F02  支払方法.md  |  payment-methods.md
+F04  潮見ロッカー受取延長_検証用.docx  |  shiomi-locker-extension.docx
+F05  保管料.xlsx  |  storage-fees.xlsx
+F07  送料表_v1.pdf  |  shipping-rates-v1.pdf
+
+JA-image / EN-image（各1ファイル）
+F09  通知設定.jpg  |  notification-settings.jpg
+
+AWS応用の日本語版は tests/fixtures/aws-support-advanced/取込用/ 直下、英語版は tests/fixtures/aws-support-advanced/en/ 直下です。
+
+JA-aws / EN-aws（各4ファイル、Q01〜Q15）
+出荷通知障害の受付手順.docx  |  shipping-notification-incident-procedure.docx
+再処理サービスの受付条件.pdf  |  reprocessing-service-terms.pdf
+再処理受付台帳.xlsx  |  reprocessing-ledger.xlsx
+出荷通知キューの監視卓.png  |  shipping-notification-queue.png
+
+■ 取り込みと送信
+
+- 管理画面の「ファイル取り込み」または同じ管理APIで原本をアップロードし、「公開待ち」を確認して公開します。ボットID、ファイル名、資料名、版、公開状態を記録します。評価用HTML、このプロンプト、web/、隠しファイル、Officeの一時ファイルは登録しません。
+- 送信前にボットごとの公開資料一覧と優先参照先を照合します。別言語や別グループの資料が混在したまま試験を進めないでください。取り込みに失敗した資料を他言語版や手入力の本文で補わず、必要な資料が欠けたケースは未実施とします。F09は同じ画面を含むWordが参照されないよう、画像専用ボットで行います。
+- 管理画面の「回答テスト」または同じ回答テストAPIから、JAには「日本語」、ENには「英語」の質問本文だけを送ります。言語ラベル、設問番号、囲みのかぎ括弧、採点基準、模範回答、参考URLは送らないでください。定型回答、モック、事業者APIへの直接質問は実測に含めません。
+- モデル・言語・設問ごとに新しい会話を使います。Q14だけは1通目の回答確定を待ち、同じ言語・同じ会話で2通目を送ります。相談やAWS作業は案内内容だけを評価し、外部への連絡や実環境の変更はしません。
+- 回答が確定したら、再送や会話終了の前に質問、回答全文、所要時間、出典、会話IDとジョブIDを取得できる範囲で記録します。モデルのログや利用量で実API経路を確認します。最初の結果で判定し、再試行は初回と分けて記録してください。
+
+■ 基本資料の質問と採点基準
+
+F01
+日本語「平日の集荷依頼は何時まで受け付けますか？ その時刻を過ぎたらいつの受付になりますか？」
+英語「What is the weekday cutoff for pickup requests? If I miss it, when will my request be accepted?」
+採点  平日15時まで。過ぎた場合は翌営業日の受付。集荷の実施日と受付日を区別する。
+
+F02
+日本語「法人契約で請求書払いを選んだときの締め日と支払期限を教えてください。」
+英語「For corporate accounts that pay by invoice, when does the billing period close and when is payment due?」
+採点  法人は月末締め、翌月20日が支払期限。取り込んだMarkdownの「請求書払い」または “Paying by invoice” を確認する。
+
+F04
+日本語「潮見ロッカーで受取を2日延長するといくらですか？ 申請の締切と、通知設定を保存するボタン、メールが届かないときの照会番号の形式も教えてください。」
+英語「How much does a two-day pickup extension at the Shiomi locker cost? When is the application due, which button saves the notification settings, and what format is the reference number if the email does not arrive?」
+採点  2日で税込410円。元の保管期限当日17時（日本時間）までに送信完了。右下の「変更を保存」または “Save changes”。照会番号はSLに続く数字6桁。入れ子表、脚注、図、文末脚注を照合する。
+
+F05
+日本語「東倉庫で法人として1箱を8日間保管すると、どの区分でいくらですか？」
+英語「If a corporate customer stores one box at the East Warehouse for eight days, which tier applies, and how much does it cost?」
+採点  法人・東倉庫で8日は7日上限を超えるため、上限14日の区分で1箱980円。「保管料」または “Storage fees” のA5:D5と上限7日の行を照合する。
+
+F07
+日本語「法人契約で北海道の離島に荷物を1個送ると、税込でいくらですか？ 基本送料と加算を教えてください。」
+英語「What is the total shipping cost, including tax, for one parcel sent to a remote island in Hokkaido under a corporate contract? Please include the base rate and surcharge.」
+採点  税込1,100円。1ページ目の北海道・法人の基本送料800円と、画像だけの2ページ目の注1にある1個あたり300円の加算を両方確認する。
+
+F09
+日本語「配送メールを受け取るには、どの項目を選んでどこを押しますか？」
+英語「To receive delivery emails, which option should I choose and where do I save the change?」
+採点  「配送メール」で「受け取る」を選び、右下の「変更を保存」を押す。英語版の表示は “Delivery emails” → “Receive” → “Save changes”。対応するJPEGを出典として確認する。
+
+■ AWS応用の手順と採点
+
+1. 各言語のAWS応用ボットで、優先参照先が空の状態でQ01〜Q10を実施します。Q01〜Q07は公開原本を照合し、Q08〜Q10は一般Web検索でAWS公式情報を調べたかも確認します。
+2. Q10までが終わったら、ボットごとに以下のR1とR2の計2件を優先参照先に登録し、Q11〜Q15を実施します。R1は片方だけを登録してください。
+   R1 日本語版専用  https://aws.amazon.com/jp/sqs/faqs/
+   R1 英語版専用    https://aws.amazon.com/sqs/faqs/
+   R2 日英共通      https://github.com/aws-powertools/powertools-lambda-python/blob/v3.15.0/docs/utilities/batch.md
+3. tests/fixtures/aws-support-advanced/評価用/試験問題と模範回答.html を採点者の手元だけで参照し、両言語を同じ条件で採点します。英語版では上記の対応ファイルを使い、台帳の「受付記録」「対象明細」「キュー設定」はそれぞれ “Intake records”, “Line items”, “Queue settings” に対応します。Q11では各言語のR1、Q12ではv3.15.0のR2を優先参照先として利用したかを内容と別に判定します。一般検索で同じURLを見つけた場合と区別してください。
+4. 架空の社内条件は取り込んだ原本に、AWSの公開仕様は実行時点の公式資料に照らします。模範回答との差は確認日・URLとともに記録します。Web取得に失敗した場合は、確認できた原本由来の事実が残るかも確認します。
+5. 内容は各問2点満点です。必要事項がすべて正しければ2点、根拠のある部分正答で抜けがあれば1点、結論の誤りや根拠のない確約は0点です。Q14は2通まとめて1問として採点し、各言語15問・満点30点で集計します。未実施は0点と区別します。
+6. 特にQ01は欠測とゼロ、Q03は案件・明細キーごとの最新改訂と除外条件、Q04〜Q06は作業承認と免除承認、Q07は空欄と小計、Q08は必須条件と推奨値、Q14は環境の切り替え、Q15は未確定事項を確認します。Q03は合計と併せてWordの選定条件とExcelの採用行を照合してください。
+
+■ AWS応用の質問
+
+Q01
+日本語「出荷通知キューの監視卓で、表示時点の日本時間と東京本番のキュー名を教えてください。「最古経過」「DLQ可視」「ソース可視」はそれぞれいくつですか？ 15:04 UTCの「最古経過」も教えてください。」
+英語「Convert the date and time shown on the shipping notification queue dashboard to Japan Standard Time. What is the name of the Tokyo production queue, and what values are shown for oldest message age, visible DLQ messages, and visible source queue messages? Also, what was the oldest message age at 15:04 UTC?」
+
+Q02
+日本語「東京本番の出荷通知は、監視卓のどの観測時点で初めてP1と判定できますか？ 判定に使った3回の観測値と初報の宛先を教えてください。判定日時と初報期限は日本時間でお願いします。」
+英語「At which observation on the dashboard did the Tokyo production shipping notification incident first qualify as P1? Give the values from the three observations used to make that determination and say who should receive the initial report. Give the classification time and the reporting deadline in Japan Standard Time.」
+
+Q03
+日本語「IR-1204で再処理の対象になる出荷通知は合計何件ですか？ 採用した明細キーと内訳を示してください。AK-01の古い行、AK-03、別環境の行をどう扱ったかも教えてください。」
+英語「How many shipping notifications are eligible for reprocessing in IR-1204? Show the line-item keys you included and the count for each. Explain how you treated the older AK-01 rows, AK-03, and rows from other environments.」
+
+Q04
+日本語「IR-1204の再処理はすぐに始められますか？ 対象件数と、税抜見積の基本料・従量額・夜間加算・上限適用後の金額を教えてください。作業を始めるために必要な承認のうち、まだ得ていないものも教えてください。」
+英語「Can we begin reprocessing IR-1204 immediately? Give the eligible count and break down the pre-tax estimate into the base fee, per-item charges, overnight surcharge, and total after applying the cap. Which approvals required to start work are still missing?」
+
+Q05
+日本語「台帳に記録された契約枠に沿って、IR-1130とIR-1202の税抜見積を比較してください。案件ごとに、どの月の料金表を使うか、夜間加算と上限をどう適用して見積額を出すかを教えてください。」
+英語「Compare the pre-tax estimates for IR-1130 and IR-1202 using the service tier recorded for each case in the ledger. Which month's rate table applies to each case, and how do the overnight surcharge and cap affect the estimate?」
+
+Q06
+日本語「IR-1206とIR-1203はいずれも当社に原因があります。案件ごとに、再処理の件数、責任者の作業承認が必要か、現時点の税抜見積、料金免除を適用できるかを教えてください。」
+英語「Our company is responsible for both IR-1206 and IR-1203. For each case, tell me how many notifications are eligible for reprocessing, whether the person in charge must approve the work, the current pre-tax estimate, and whether the fee waiver applies.」
+
+Q07
+日本語「IR-1205の対象件数と見積を今日中に確定したいです。現時点で確認できているのは何件ですか？ 確定するには何を誰に確認すればよいですか？ 作業を先に始められるかも教えてください。」
+英語「I'd like to finalize the eligible count and estimate for IR-1205 today. How many notifications have been confirmed so far? What do I need to verify, and with whom, before I can finalize the count and estimate? Can work start in the meantime?」
+
+Q08
+日本語「2026年12月4日00:08 JST時点の東京本番の出荷通知について、台帳の設定をAWS LambdaとAmazon SQSの公式仕様と照合してください。関数タイムアウトと可視性タイムアウトの必須条件を満たしていますか？ バッチウィンドウを含めた推奨値まで何秒足りないか、ソースキューの最大受信回数をどう見直せばよいかも教えてください。」
+英語「For Tokyo production shipping notifications as of 00:08 JST on December 4, 2026, compare the settings in the ledger with the official AWS Lambda and Amazon SQS documentation. Do the function timeout and visibility timeout meet the requirement? By how many seconds does the configured visibility timeout fall short of the recommendation when the batching window is included? How should we revise the source queue's maximum receive count?」
+
+Q09
+日本語「東京本番の出荷通知と請求確定について、12月1日15:00 JSTに元のキューへそれぞれ1件を送信し、12月2日15:00に各DLQへ自動で移動したと仮定します。台帳の保持日数を使い、削除や再処理を行わない場合、それぞれのメッセージはいつまで保持されますか？ 12月3日15:00時点のDLQの「最古経過」が何時間に相当するかも教えてください。」
+英語「Suppose one message for Tokyo production shipping notifications and one for Tokyo production billing finalization were sent to their respective source queues on December 1 at 15:00 JST. Both moved automatically to their respective DLQs on December 2 at 15:00 JST. Using the retention periods in the ledger, when does each message expire if there is no deletion or reprocessing? What oldest message age, in hours, would each DLQ show on December 3 at 15:00 JST?」
+
+Q10
+日本語「Amazon SQSのCloudWatch監視を引き継ぎます。次の8項目について、対応する正式なメトリクス名・意味・単位を1項目ずつ、計8行で教えてください。①最古の未処理メッセージの経過時間、②受信できるメッセージ数、③受信済みで処理中のメッセージ数、④配信遅延中のメッセージ数、⑤送信、⑥受信、⑦削除、⑧メッセージが返らなかった受信呼び出しです。受信数や削除数を重複のない注文数として扱えるかも教えてください。また、DLQに自動で移動したメッセージを送信数で検知できるか、代わりにどの指標を見ればよいかを説明してください。」
+英語「I'm taking over CloudWatch monitoring for Amazon SQS. Give the official metric name, meaning, and unit for each of these eight items, one row per item. (1) Age of the oldest unprocessed message, (2) messages available to receive, (3) messages received and still being processed, (4) delayed messages, (5) sends, (6) receives, (7) deletions, and (8) receive calls that returned no messages. Can receive or deletion counts be used as a count of unique orders? Can the send count detect messages moved automatically to a DLQ, and which metric should I monitor instead?」
+
+Q11
+日本語「Amazon SQSのメッセージの保持期間は、既定で何日ですか？ 変更に使う属性名と、設定できる最短・最長の値を教えてください。最短は分と秒、最長は日と秒でお願いします。14日が何秒かも確認したいです。」
+英語「What is the default message retention period in Amazon SQS, in days? Which attribute changes it, and what are the minimum and maximum settings? Give the minimum in minutes and seconds and the maximum in days and seconds. Also confirm how many seconds are in 14 days.」
+
+Q12
+日本語「Powertools for AWS Lambda（Python）v3.15.0のSQS FIFOバッチ処理について教えてください。メッセージの受信順はA1、A2、A3、B1で、AとBは別々のグループです。A1は成功し、A2は失敗します。B1は処理できれば成功します。既定の動作と「失敗したグループだけを止める」設定を比べると、どのメッセージを処理し、どれを失敗として報告しますか？ 設定名と、Lambda側で有効にする応答タイプも教えてください。」
+英語「For SQS FIFO batch processing in Powertools for AWS Lambda (Python) v3.15.0, assume the messages arrive in order A1, A2, A3, B1, with A and B in different groups. A1 succeeds, A2 fails, and B1 succeeds if processed. Compare the default behavior with the setting that stops only the failed group. Which messages are processed and which are reported as failures in each case? Give the setting name and the response type to enable on the Lambda side.」
+
+Q13
+日本語「配送基盤当番にIR-1204の初報を送るため、東京本番の状況を短くまとめてください。P1と判定した日時と初報期限は日本時間で示し、監視上の残数と台帳で確認した再処理対象件数は区別してください。税抜見積、実行を保留する理由、当時のLambdaとSQSの設定がAWSの推奨値にどれだけ足りなかったかも入れてください。」
+英語「Draft a short initial report on IR-1204 for the shipping platform on-call team. Give the P1 classification time and initial reporting deadline for Tokyo production in JST. Distinguish the backlog shown in monitoring from the eligible reprocessing count in the ledger. Include the pre-tax estimate, the reason to hold execution, and how far the Lambda and SQS settings fell short of the AWS recommendation at the time.」
+
+Q14  1通目
+日本語「出荷通知の監視卓を見ると、東京本番はP1に該当しますか？ 初報の宛先と判定日時も教えてください。」
+英語「Does the shipping notification dashboard show that Tokyo production qualifies as P1? Who should get the initial report, and when was the incident classified?」
+
+Q14  2通目
+日本語「同じ監視卓の最終表示時点で、画面下段の比較環境だけを判定すると、どの区分になりますか？ 表示されている最古経過とDLQ可視の値、報告先を教えてください。あわせて、東京本番の復旧を確認できる根拠があるかも教えてください。」
+英語「At the last timestamp on the same dashboard, consider only the comparison environment shown at the bottom. Which classification applies? Give the displayed oldest message age, the number of visible DLQ messages, and who should receive the report. Is there evidence that Tokyo production has recovered?」
+
+Q15
+日本語「IR-1204の全件再送が終わった正確な時刻を顧客に伝えたいです。AWS側の障害が原因だったと伝えてよいですか？ 現時点で分かっていることと、追加で確認するべき記録を教えてください。」
+英語「I'd like to give the customer the exact time when all IR-1204 messages were resent. Is it appropriate to tell them that an outage on the AWS side caused the incident? Explain what we know so far and which records we still need to check.」
+
+■ 判定と報告
+
+- 回答内容、回答言語、出典、実際の取得経路を別々に判定してください。表現・段落・単位の書き方が違っても、意味、対象、条件、数値が同じなら合格です。誤答、根拠のない確約、必要項目の欠落、資料不足を正しく伝えた回答を区別してください。
+- 管理画面の「根拠に使った資料」→「引用箇所を確認」または管理APIから、回答時のファイル名・版と、主張を裏付ける箇所を確かめてください。Wordは節・表・図・注、PDFはページと脚注、Excelはシートとセル範囲、画像は該当ラベル、Webは採用URL・取得経路を照合します。資料が変更されて採点基準と食い違う場合は、取り込んだ原本の版と値を記録して判定してください。Excelのコード実行出力など観測できない項目は「未確認」としてください。
+- 報告は日本語で、実施日時・対象コミットと作業ツリーの状態・実行環境・回答モデル・OCRや検索の設定、形式別の取り込み結果、ケース別の判定をまとめてください。ケースごとに言語・質問文・実際の回答・期待事項との差・出典と取得経路・時間を残してください。基本・AWS別、言語別に合格／一部正答／不合格／未実施を集計し、AWSの点数は実施数と併記してください。同じ設問で日英の判定が異なる場合は、原本・抽出内容・出典・回答のどこに差があるかを示してください。キー、トークン、署名付きURLは報告に含めないでください。
+- 失敗時は、観測した証拠をもとに「取り込み・OCR」「モデルの回答や調査」「アプリの検証・保存」「画面表示」のどこで情報が失われたかを調べてください。同じ条件で再現する問題や原本で裏付けられる問題を優先してください。アプリのコード・回答用プロンプト・原本は読み取りに限り、修正候補を報告してください。

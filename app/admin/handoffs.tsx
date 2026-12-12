@@ -1,3 +1,5 @@
+import { useMessages } from '../i18n';
+import { localeTag } from '../messages';
 import { AdminLink } from './admin-link';
 import { adminHref, navigateAdmin } from './navigation';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -19,9 +21,10 @@ interface Detail extends Snapshot {
     finishedAt: string | null; reason: string | null; needsReview: boolean;
     review: { at: string; by: string; evidence: string } | null }[];
 }
-const date = (value: string) => new Date(value).toLocaleString('ja-JP');
+
 
 function HandoffSettings({ base, request }: { base: string; request: AdminRequest }) {
+  const { t } = useMessages();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [email, setEmail] = useState(''), [days, setDays] = useState('');
   const [notice, setNotice] = useState<{ role: 'alert' | 'status'; text: string } | null>(null);
@@ -54,44 +57,47 @@ function HandoffSettings({ base, request }: { base: string; request: AdminReques
       setNotice({ role: 'alert', text: e instanceof Error ? e.message : '受付設定を保存できませんでした。' });
     }
   }
-  return <details className="card"><summary>引き継ぎの受付設定</summary>
+  return <details className="card"><summary>{t('引き継ぎの受付設定')}</summary>
     <form onSubmit={save}>
-      {status === 'loading' && <p>受付設定を読み込み中です。</p>}
+      {status === 'loading' && <p>{t('受付設定を読み込み中です。')}</p>}
       {settings && <>
-        <label>担当者に通知するメールアドレス<input type="email" maxLength={254} value={email} disabled={status !== 'ready'}
+        <label>{t('担当者に通知するメールアドレス')}<input type="email" maxLength={254} value={email} disabled={status !== 'ready'}
           onChange={e => { setEmail(e.target.value); setNotice(null); }} /></label>
-        <p>利用者が「担当者に相談する」から相談を送ると、このアドレスに通知メールが届きます。</p>
+        <p>{t('利用者が「担当者に相談する」から相談を送ると、このアドレスに通知メールが届きます。')}</p>
         <p className={settings.email && !email.trim() ? 'form-warning' : undefined}>
-          {settings.email && !email.trim() && <strong>受付停止の確認 </strong>}通知先を空欄で保存すると、新しい相談の受付を停止します。
+          {settings.email && !email.trim() && <strong>{t('受付停止の確認')} </strong>}{t('通知先を空欄で保存すると、新しい相談の受付を停止します。')}
         </p>
-        <label>依頼を受け付けてから保存する日数<input type="number" required min="1" step="1" max="1491308"
+        <label>{t('依頼を受け付けてから保存する日数')}<input type="number" required min="1" step="1" max="1491308"
           value={days} disabled={status !== 'ready'} onChange={e => { setDays(e.target.value); setNotice(null); }} /></label>
       </>}
       <button className="settings-submit" type="submit"
         disabled={status !== 'ready' || !settings || (email.trim() === settings.email && Number(days) === settings.days)}>
-        {status === 'saving' ? '保存中…' : '受付設定を保存'}
+        {status === 'saving' ? t('保存中…') : t('受付設定を保存')}
       </button>
-      {notice && <p role={notice.role}>{notice.text}</p>}
+      {notice && <p role={notice.role}>{t(notice.text)}</p>}
     </form>
   </details>;
 }
 function HandoffList({ path, request, bot, emptyMessage, previous, next }: {
   path: string; request: AdminRequest; bot: string; emptyMessage: string; previous?: () => void; next: (cursor: string) => void;
 }) {
+  const { language, t } = useMessages();
+  const date = (value: string) => new Date(value).toLocaleString(localeTag(language));
   const { data, error } = useActiveSnapshot<List>(path, request);
   return <>
-    {error && <p role="alert">{error}</p>}
-    {!error && !data && <p>依頼を読み込み中です。</p>}
+    {error && <p role="alert">{t(error)}</p>}
+    {!error && !data && <p>{t('依頼を読み込み中です。')}</p>}
     {data && (data.items.length ? <ul>{data.items.map(item =>
-      <li key={item.id}><AdminLink href={adminHref(bot, 'handoffs', item.id)}>{item.summary}<small>{date(item.acceptedAt)} 受付</small></AdminLink></li>
+      <li key={item.id}><AdminLink href={adminHref(bot, 'handoffs', item.id)}>{item.summary}<small>{t('{date} 受付', { date: date(item.acceptedAt) })}</small></AdminLink></li>
     )}</ul> : <p>{emptyMessage}</p>)}
     <div className="conversation-pages">
-      {previous && <button className="secondary" onClick={previous}>前のページ</button>}
-      {data?.next && <button className="secondary" onClick={() => next(data.next!)}>次のページ</button>}
+      {previous && <button className="secondary" onClick={previous}>{t('前のページ')}</button>}
+      {data?.next && <button className="secondary" onClick={() => next(data.next!)}>{t('次のページ')}</button>}
     </div>
   </>;
 }
 function MailReviewForm({ record }: { record: (outcome: string, evidence: string) => Promise<void> }) {
+  const { t } = useMessages();
   const [outcome, setOutcome] = useState('');
   const [evidence, setEvidence] = useState('');
   const [saving, setSaving] = useState(false);
@@ -103,22 +109,24 @@ function MailReviewForm({ record }: { record: (outcome: string, evidence: string
     finally { setSaving(false); }
   }
   return <form onSubmit={submit}>
-    <p>配信サービスの記録を見て、このメールが受け付けられたか確認してください。判断できない場合も、配信結果を「要確認」のままにして、相談への対応を進められます。</p>
-    <label>配信サービスで確認した結果
+    <p>{t('配信サービスの記録を見て、このメールが受け付けられたか確認してください。判断できない場合も、配信結果を「要確認」のままにして、相談への対応を進められます。')}</p>
+    <label>{t('配信サービスで確認した結果')}
       <select required value={outcome} onChange={e => setOutcome(e.target.value)} disabled={saving}>
-        <option value="">結果を選択</option>
-        <option value="accepted">受け付けられていた</option>
-        <option value="not_accepted">受け付けられていなかった</option>
+        <option value="">{t('結果を選択')}</option>
+        <option value="accepted">{t('受け付けられていた')}</option>
+        <option value="not_accepted">{t('受け付けられていなかった')}</option>
       </select>
     </label>
-    <label>確認に使った記録（メールID、ログID、サポート回答の参照番号など）
+    <label>{t('確認に使った記録（メールID、ログID、サポート回答の参照番号など）')}
       <input required maxLength={300} value={evidence} onChange={e => setEvidence(e.target.value)} disabled={saving} />
     </label>
-    <button type="submit" disabled={saving || !outcome || !evidence.trim()}>{saving ? '記録中…' : '照合結果を記録する'}</button>
+    <button type="submit" disabled={saving || !outcome || !evidence.trim()}>{saving ? t('記録中…') : t('照合結果を記録する')}</button>
   </form>;
 }
 
 function HandoffDetail({ path, request, back }: { path: string; request: AdminRequest; back: () => void }) {
+  const { language, t } = useMessages();
+  const date = (value: string) => new Date(value).toLocaleString(localeTag(language));
   const { data, error, refresh } = useActiveSnapshot<Detail>(path, request);
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState('');
@@ -162,49 +170,52 @@ function HandoffDetail({ path, request, back }: { path: string; request: AdminRe
     }
   }
   return <section className="card active-conversation">
-    <button type="button" className="secondary detail-back" onClick={back}>依頼一覧に戻る</button>
-    <h2>引き継ぎ内容</h2>
-    {error && <p role="alert">{error}</p>}
-    {!error && !data && <p>依頼を読み込み中です。</p>}
+    <button type="button" className="secondary detail-back" onClick={back}>{t('依頼一覧に戻る')}</button>
+    <h2>{t('引き継ぎ内容')}</h2>
+    {error && <p role="alert">{t(error)}</p>}
+    {!error && !data && <p>{t('依頼を読み込み中です。')}</p>}
     {data && <><div className="card-head">
-      <p role="status">{data.handledAt ? '対応済み（' + date(data.handledAt) + '）' : '未対応'}</p>
+      <p role="status">{data.handledAt ? t('対応済み（{date}）', { date: date(data.handledAt) }) : t('未対応')}</p>
       {!data.handledAt && <button type="button" disabled={marking} onClick={markHandled}>
-        {marking ? '更新中…' : '対応済みにする'}
+        {marking ? t('更新中…') : t('対応済みにする')}
       </button>}
     </div>
-    {markError && !data.handledAt && <p role="alert">{markError}</p>}
+    {markError && !data.handledAt && <p role="alert">{t(markError)}</p>}
     <dl>
-      <dt>返信先</dt><dd>{data.replyTo}</dd><dt>相談内容</dt><dd className="handoff-text">{data.summary}</dd>
-      {data.attemptedSteps && <><dt>試した手順</dt><dd className="handoff-text">{data.attemptedSteps}</dd></>}
-      <dt>受付日時</dt><dd>{date(data.acceptedAt)}</dd><dt>保存期限</dt><dd>{date(data.expiresAt)}</dd>
-    </dl><h3>担当者への通知メール</h3>
-    {data.recipient && <p>通知先 {data.recipient}</p>}
+      <dt>{t('返信先')}</dt><dd>{data.replyTo}</dd><dt>{t('相談内容')}</dt><dd className="handoff-text">{data.summary}</dd>
+      {data.attemptedSteps && <><dt>{t('試した手順')}</dt><dd className="handoff-text">{data.attemptedSteps}</dd></>}
+      <dt>{t('受付日時')}</dt><dd>{date(data.acceptedAt)}</dd><dt>{t('保存期限')}</dt><dd>{date(data.expiresAt)}</dd>
+    </dl><h3>{t('担当者への通知メール')}</h3>
+    {data.recipient && <p>{t('通知先')} {data.recipient}</p>}
     <ol>{data.mailAttempts.map(a => <li key={a.id}>
-      {a.number}回目 · {a.needsReview ? '要確認（自動再試行終了）' + (a.simulated ? '（テスト配信）' : '') : mailStatus(a.state, a.simulated)}
+      {t('{number}回目 · {state}', { number: a.number, state: a.needsReview
+        ? t('要確認（自動再試行終了）') + (a.simulated ? t('（テスト配信）') : '')
+        : mailStatus(a.state, a.simulated, language) })}
       <dl>
-        <dt>配信試行ID</dt><dd>{a.id}</dd>
-        {a.startedAt && <><dt>最初に送信を試みた日時</dt><dd>{date(a.startedAt)}</dd></>}
+        <dt>{t('配信試行ID')}</dt><dd>{a.id}</dd>
+        {a.startedAt && <><dt>{t('最初に送信を試みた日時')}</dt><dd>{date(a.startedAt)}</dd></>}
         {a.review ? <>
-          <dt>照合結果を記録した日時</dt><dd>{date(a.review.at)}</dd>
-          <dt>確認者ID</dt><dd>{a.review.by}</dd>
-          <dt>確認に使った記録</dt><dd>{a.review.evidence}</dd>
-        </> : <><dt>{a.finishedAt ? '結果が確定した日時' : '配信処理を登録した日時'}</dt><dd>{date(a.finishedAt ?? a.createdAt)}</dd></>}
+          <dt>{t('照合結果を記録した日時')}</dt><dd>{date(a.review.at)}</dd>
+          <dt>{t('確認者ID')}</dt><dd>{a.review.by}</dd>
+          <dt>{t('確認に使った記録')}</dt><dd>{a.review.evidence}</dd>
+        </> : <><dt>{a.finishedAt ? t('結果が確定した日時') : t('配信処理を登録した日時')}</dt><dd>{date(a.finishedAt ?? a.createdAt)}</dd></>}
       </dl>
     </li>)}</ol>
     {latest?.needsReview && <MailReviewForm key={latest.id} record={recordReview} />}
-    {latest?.state === 'checking' && !latest.needsReview && <p>配信サービスがメールを受け付けたか確認しています。二重に送らないよう、結果が分かるまで再送は保留します。</p>}
+    {latest?.state === 'checking' && !latest.needsReview && <p>{t('配信サービスがメールを受け付けたか確認しています。二重に送らないよう、結果が分かるまで再送は保留します。')}</p>}
     {latest?.state === 'failed' && <>
-      <p>{latest.reason === 'mailpit_offline' ? 'Mailpitを起動してから再送してください。'
-        : latest.reason === 'confirmed_not_accepted' ? '配信サービスがメールを受け付けていなかったことを確認しました。通知が必要な場合は、上記のアドレスに再送できます。'
-        : latest.reason === 'worker_failed' ? 'メール配信の設定とワーカーの稼働状況を確認してください。'
-        : '配信サービスがメールを受け付けませんでした。宛先と送信元の設定を確認してください。'}</p>
-      <button type="button" disabled={retrying} onClick={retryMail}>{retrying ? '再送を依頼中…' : 'メールを再送する'}</button>
+      <p>{latest.reason === 'mailpit_offline' ? t('Mailpitを起動してから再送してください。')
+        : latest.reason === 'confirmed_not_accepted' ? t('配信サービスがメールを受け付けていなかったことを確認しました。通知が必要な場合は、上記のアドレスに再送できます。')
+        : latest.reason === 'worker_failed' ? t('メール配信の設定とワーカーの稼働状況を確認してください。')
+        : t('配信サービスがメールを受け付けませんでした。宛先と送信元の設定を確認してください。')}</p>
+      <button type="button" disabled={retrying} onClick={retryMail}>{retrying ? t('再送を依頼中…') : t('メールを再送する')}</button>
     </>}
-    {mailNotice && <p role="status">{mailNotice}</p>}
-    <h3>利用者との会話</h3>{data.turns.map(t => <ChatTurn key={t.jobId} turn={t} showSources showSpeaker />)}</>}
+    {mailNotice && <p role="status">{t(mailNotice)}</p>}
+    <h3>{t('利用者との会話')}</h3>{data.turns.map(t => <ChatTurn key={t.jobId} turn={t} showSources showSpeaker />)}</>}
   </section>;
 }
 export function Handoffs({ bot, request, selected }: { bot: string; request: AdminRequest; selected: string }) {
+  const { t } = useMessages();
   const base = '/admin/bots/' + bot;
   const [state, setState] = useState<'pending' | 'handled'>('pending');
   const [pages, setPages] = useState(['']);
@@ -215,19 +226,19 @@ export function Handoffs({ bot, request, selected }: { bot: string; request: Adm
     <HandoffDetail key={selected} path={base + '/handoffs/' + selected} request={request} back={() => navigateAdmin(adminHref(bot, 'handoffs'))} /> :
     <><section className="card document-list">
       <div className="card-head">
-        <h2>引き継ぎ依頼</h2>
-        <label>対応状況
+        <h2>{t('引き継ぎ依頼')}</h2>
+        <label>{t('対応状況')}
           <select value={state} onChange={e => {
             setState(e.target.value === 'handled' ? 'handled' : 'pending');
             setPages(['']);
           }}>
-            <option value="pending">未対応</option>
-            <option value="handled">対応済み</option>
+            <option value="pending">{t('未対応')}</option>
+            <option value="handled">{t('対応済み')}</option>
           </select>
         </label>
       </div>
       <HandoffList key={params.toString()} path={base + '/handoffs?' + params} request={request}
-        emptyMessage={cursor ? 'このページに依頼はありません。' : state === 'pending' ? '未対応の依頼はありません。' : '対応済みの依頼はありません。'}
+        emptyMessage={cursor ? t('このページに依頼はありません。') : state === 'pending' ? t('未対応の依頼はありません。') : t('対応済みの依頼はありません。')}
         bot={bot} previous={pages.length > 1 ? () => setPages(p => p.slice(0, -1)) : undefined}
         next={c => setPages(p => [...p, c])} />
       </section>

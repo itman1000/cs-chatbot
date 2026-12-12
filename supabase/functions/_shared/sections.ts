@@ -1,12 +1,14 @@
 export interface Section {
   location: string;
+  // Only supplied when the extractor generated a label. Author headings are verbatim.
+  locationEn?: string;
   text: string;
 }
 export class InvalidOriginal extends Error {}
 
 export function chunkSections(parts: Iterable<Section>): Section[] {
   const sections: Section[] = [];
-  for (const { text: raw, location } of parts) {
+  for (const { text: raw, location, locationEn } of parts) {
     if (location.length > 1024) throw new InvalidOriginal('heading_too_long');
     const chars = Array.from(raw.trim());
     let start = 0;
@@ -17,7 +19,7 @@ export function chunkSections(parts: Iterable<Section>): Section[] {
         if (line >= 2000) end = start + line + 1;
       }
       const text = chars.slice(start, end).join('').trim();
-      if (text) sections.push({ location, text });
+      if (text) sections.push({ location, ...(locationEn && { locationEn }), text });
       if (sections.length > 512) throw new InvalidOriginal('too_many_sections');
       start = end;
     }

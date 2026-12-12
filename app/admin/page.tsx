@@ -1,4 +1,7 @@
 'use client';
+import { LanguageProvider, LanguageSelect, readStoredLanguage, storeLanguage, useStoredLanguage } from '../i18n';
+import { translate } from '../messages';
+import type { Language } from '../../supabase/functions/_shared/language';
 
 import { useEffect, useRef, useState, useCallback, type FormEvent } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -10,16 +13,49 @@ import './admin.css';
 const project = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const apiBase = project ? project.replace(/\/$/, '') + '/functions/v1/api' : '/api';
+const adminLanguageKey = 'cs.admin.language';
+const pendingLanguageKey = 'cs.admin.language.pending';
+type AdminSession = { token: string; user: string };
 
 export default function AdminPage() {
   const [mode, setMode] = useState<'loading' | 'demo' | 'supabase' | 'unconfigured'>('loading');
-  const [session, setSession] = useState<{ token: string; user: string } | null>(null);
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [language, selectCurrentLanguage] = useStoredLanguage(adminLanguageKey);
+  const title = translate(language, 'サポートチャットの管理');
+  const t = (message: string) => translate(language, message);
   const [credential, setCredential] = useState('');
   const [message, setMessage] = useState<{ role: 'alert' | 'status'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const client = useRef<SupabaseClient | null>(null);
-  const currentToken = useRef('');
-  currentToken.current = session?.token ?? '';
+  const currentSession = useRef<AdminSession | null>(null);
+  const selectedLoginLanguage = useRef<Language | undefined>(undefined);
+
+  const updateSession = useCallback((next: AdminSession | null) => {
+    if (next && next.user !== currentSession.current?.user) {
+      const accountLanguageKey = adminLanguageKey + '.' + next.user;
+      // An email sign-in link can open a new page in the same browser.
+      const loginLanguage = selectedLoginLanguage.current ?? readStoredLanguage(pendingLanguageKey);
+      const preferredLanguage = loginLanguage ?? readStoredLanguage(accountLanguageKey);
+      if (preferredLanguage) selectCurrentLanguage(preferredLanguage);
+      if (loginLanguage) {
+        storeLanguage(accountLanguageKey, loginLanguage);
+        storeLanguage(pendingLanguageKey, undefined);
+        selectedLoginLanguage.current = undefined;
+      }
+    }
+    currentSession.current = next;
+    setSession(next);
+  }, [selectCurrentLanguage]);
+
+  function selectLanguage(value: Language) {
+    selectCurrentLanguage(value);
+    if (session) {
+      storeLanguage(adminLanguageKey + '.' + session.user, value);
+    } else {
+      selectedLoginLanguage.current = value;
+      storeLanguage(pendingLanguageKey, value);
+    }
+  }
 
   useEffect(() => {
     if (!project || !publishableKey) {
@@ -35,7 +71,7 @@ export default function AdminPage() {
     });
     client.current = supabase;
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next ? { token: next.access_token, user: next.user.id } : null);
+      updateSession(next ? { token: next.access_token, user: next.user.id } : null);
       setMode('supabase');
       if (next) {
         setCredential('');
@@ -46,10 +82,10 @@ export default function AdminPage() {
       data.subscription.unsubscribe();
       client.current = null;
     };
-  }, []);
+  }, [updateSession]);
 
   const request: AdminRequest = useCallback(async (path, body, signal) => {
-    const token = currentToken.current;
+    const token = currentSession.current?.token ?? '';
     const headers: Record<string, string> = { authorization: 'Bearer ' + token };
     if (publishableKey) headers.apikey = publishableKey;
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -64,8 +100,8 @@ export default function AdminPage() {
       cache: 'no-store',
       signal,
     }).catch(requestFailed);
-    if (res.status === 401 && token === currentToken.current) {
-      setSession(null);
+    if (res.status === 401 && token === currentSession.current?.token) {
+      updateSession(null);
       setMessage({ role: 'alert', text: 'ログインの有効期限が切れました。もう一度ログインしてください。' });
     }
     if (!res.ok) {
@@ -73,7 +109,7 @@ export default function AdminPage() {
       throw new AdminRequestFailure(res.status, adminRequestError(res.status, error, path, !project));
     }
     return res.json().catch(requestFailed);
-  }, []);
+  }, [updateSession]);
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -91,7 +127,7 @@ export default function AdminPage() {
           return;
         }
         const { token } = await res.json();
-        setSession({ token, user: 'demo-admin' });
+        updateSession({ token, user: 'demo-admin' });
         setCredential('');
       } else if (client.current) {
         const { error } = await client.current.auth.signInWithOtp({
@@ -116,14 +152,14 @@ export default function AdminPage() {
       if (mode === 'demo') {
         const res = await fetch('/api/admin/logout', {
           method: 'POST',
-          headers: { authorization: 'Bearer ' + currentToken.current },
+          headers: { authorization: 'Bearer ' + currentSession.current?.token },
         });
         if (!res.ok) throw new Error();
       } else {
         const result = await client.current?.auth.signOut({ scope: 'local' });
         if (result?.error) throw new Error();
       }
-      setSession(null);
+      updateSession(null);
       setMessage(null);
     } catch {
       setMessage({ role: 'alert', text: 'ログアウトできませんでした。もう一度お試しください。' });
@@ -133,48 +169,53 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="admin">
-      <header className="admin-header">
-        <h1>サポートチャットの管理</h1>
-        {session && (
-          <button className="secondary" disabled={busy} onClick={logout}>
-            ログアウト
-          </button>
+    <LanguageProvider language={language} title={title}>
+      <main className="admin">
+        <header className="admin-header">
+          <h1>{title}</h1>
+          <div className="admin-header-actions">
+            <LanguageSelect language={language} onChange={selectLanguage} />
+            {session && (
+              <button className="secondary" disabled={busy} onClick={logout}>
+                {t('ログアウト')}
+              </button>
+            )}
+          </div>
+        </header>
+        {session && message && (
+          <p className="admin-message" role={message.role}>
+            {t(message.text)}
+          </p>
         )}
-      </header>
-      {session && message && (
-        <p className="admin-message" role={message.role}>
-          {message.text}
-        </p>
-      )}
-      {session ? (
-        <BotWorkspace key={session.user} request={request} />
-      ) : (
-        <section className="login card">
-          <h2>管理者ログイン</h2>
-          {mode === 'loading' ? (
-            <p>ログイン状態を確認しています。</p>
-          ) : mode === 'unconfigured' ? (
-            <p>管理画面の接続先が設定されていません。</p>
-          ) : (
-            <form onSubmit={login}>
-              <label>
-                {mode === 'demo' ? '管理者用パスワード' : '招待済みのメールアドレス'}
-                <input
-                  type={mode === 'demo' ? 'password' : 'email'}
-                  autoComplete={mode === 'demo' ? 'current-password' : 'email'}
-                  required
-                  aria-describedby={message ? 'login-feedback' : undefined}
-                  value={credential}
-                  onChange={(e) => { setCredential(e.target.value); setMessage(null); }}
-                />
-              </label>
-              {message && <p id="login-feedback" role={message.role}>{message.text}</p>}
-              <button disabled={busy}>{mode === 'demo' ? 'ログイン' : 'ログインリンクを送信'}</button>
-            </form>
-          )}
-        </section>
-      )}
-    </main>
+        {session ? (
+          <BotWorkspace key={session.user} request={request} />
+        ) : (
+          <section className="login card">
+            <h2>{t('管理者ログイン')}</h2>
+            {mode === 'loading' ? (
+              <p>{t('ログイン状態を確認しています。')}</p>
+            ) : mode === 'unconfigured' ? (
+              <p>{t('管理画面の接続先が設定されていません。')}</p>
+            ) : (
+              <form onSubmit={login}>
+                <label>
+                  {mode === 'demo' ? t('管理者用パスワード') : t('招待済みのメールアドレス')}
+                  <input
+                    type={mode === 'demo' ? 'password' : 'email'}
+                    autoComplete={mode === 'demo' ? 'current-password' : 'email'}
+                    required
+                    aria-describedby={message ? 'login-feedback' : undefined}
+                    value={credential}
+                    onChange={(e) => { setCredential(e.target.value); setMessage(null); }}
+                  />
+                </label>
+                {message && <p id="login-feedback" role={message.role}>{t(message.text)}</p>}
+                <button disabled={busy}>{mode === 'demo' ? t('ログイン') : t('ログインリンクを送信')}</button>
+              </form>
+            )}
+          </section>
+        )}
+      </main>
+    </LanguageProvider>
   );
 }

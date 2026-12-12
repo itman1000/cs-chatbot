@@ -1,4 +1,5 @@
 'use client';
+import { useMessages } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ChatTurn, type Turn } from './turn';
 import { mailStatus, type MailState } from './mail-status';
@@ -27,6 +28,7 @@ export function Conversation({
   expanded?: boolean;
   adminTest?: boolean;
 }) {
+  const { language, t } = useMessages();
   const Container = adminTest ? 'section' : 'main';
   const HeadingBar = adminTest ? 'div' : 'header';
   const [conversation, setConversation] = useState('');
@@ -179,14 +181,14 @@ export function Conversation({
   return (
     <Container className={adminTest ? 'card test-chat' : 'chat'}>
       <HeadingBar className={adminTest ? 'card-head' : undefined}>
-        {adminTest ? <h2>回答テスト</h2> : <h1 tabIndex={-1}>サポートチャット</h1>}
+        {adminTest ? <h2>{t('回答テスト')}</h2> : <h1 tabIndex={-1}>{t('サポートチャット')}</h1>}
         {conversation && (
           <button className={adminTest ? 'secondary' : 'end'} onClick={end} disabled={busy}>
-            {adminTest ? 'テストを終了' : 'チャットを終了'}
+            {adminTest ? t('テストを終了') : t('チャットを終了')}
           </button>
         )}
       </HeadingBar>
-      <section ref={log} hidden={concealed} className="log" aria-label="会話" aria-live="polite"
+      <section ref={log} hidden={concealed} className="log" aria-label={t('会話')} aria-live="polite"
         onScroll={e => {
           const el = e.currentTarget;
           if (!el.clientHeight) return;
@@ -196,22 +198,26 @@ export function Conversation({
         {turns.length === 0 && (
           <p className="intro">
             {adminTest
-              ? '質問を入力すると、公開中の資料をもとに回答します。出典は回答の下に表示されます。'
+              ? t('質問を入力すると、公開中の資料をもとに回答します。出典は回答の下に表示されます。')
               : call
-                ? '質問を入力してください。公開中の資料をもとにお答えします。'
-                : 'ご利用中のサービスにログインし、チャットを開いてください。'}
+                ? t('質問を入力してください。公開中の資料をもとにお答えします。')
+                : t('ご利用中のサービスにログインし、チャットを開いてください。')}
           </p>
         )}
         {turns.map((turn) => (
           <ChatTurn key={turn.jobId} turn={turn} showSources={adminTest} />
         ))}
       </section>
-      {unread && !concealed && <button className="jump-latest secondary" onClick={showLatest}>新しい回答を見る</button>}
+      {unread && !concealed && <button className="jump-latest secondary" onClick={showLatest}>{t('新しい回答を見る')}</button>}
       {turns.length > 0 && (handoff.enabled || latestReceipt) && <div className="chat-support" hidden={concealed}>
         {latestReceipt && <details className="receipts">
-          <summary>受付済みの相談 {receipts.length}件 · 最新の通知状況 · {mailStatus(latestReceipt.deliveryState, latestReceipt.simulated)}</summary>
-          <ul aria-label="担当者への通知状況">{receipts.map((r, i) =>
-            <li key={r.handoffId}>{i + 1}件目の相談　{mailStatus(r.deliveryState, r.simulated)}</li>
+          <summary>{t('受付済みの相談 {count}件 · 最新の通知状況 · {state}', {
+            count: receipts.length, state: mailStatus(latestReceipt.deliveryState, latestReceipt.simulated, language),
+          })}</summary>
+          <ul aria-label={t('担当者への通知状況')}>{receipts.map((r, i) =>
+            <li key={r.handoffId}>{t('{number}件目の相談　{state}', {
+              number: i + 1, state: mailStatus(r.deliveryState, r.simulated, language),
+            })}</li>
           )}</ul>
         </details>}
         {handoff.enabled && call && conversation && <Handoff key={conversation}
@@ -221,9 +227,9 @@ export function Conversation({
             if (chatId.current === conversation) clear('チャットが終了しました。');
           }} />}
       </div>}
-      <p className="chat-notice" role="status">{syncNotice || notice}</p>
+      <p className="chat-notice" role="status">{t(syncNotice || notice)}</p>
       <form onSubmit={submit}>
-        <label htmlFor="question">質問</label>
+        <label htmlFor="question">{t('質問')}</label>
         <div>
           <textarea
             id="question"
@@ -233,7 +239,7 @@ export function Conversation({
             onChange={e => { setText(e.target.value); watcher.current?.edit(); }}
             disabled={!call || busy}
           />
-          <button disabled={!call || busy || !text.trim()}>送信</button>
+          <button disabled={!call || busy || !text.trim()}>{t('送信')}</button>
         </div>
       </form>
     </Container>

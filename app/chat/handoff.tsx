@@ -1,3 +1,4 @@
+import { useMessages } from '../i18n';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { attemptedStepsDraft } from '../../supabase/functions/_shared/attempted-steps';
 import type { ChatCall } from './conversation';
@@ -7,6 +8,7 @@ export function Handoff({ path, call, turns, count, suggested, test, activity, r
   path: string; call: ChatCall; turns: Turn[]; count: number; suggested: boolean;
   test: boolean; activity: () => void; refresh: () => void; ended: () => void;
 }) {
+  const { t } = useMessages();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [summary, setSummary] = useState('');
@@ -50,37 +52,37 @@ export function Handoff({ path, call, turns, count, suggested, test, activity, r
       setBusy(false);
     }
   }
-  return <section className="handoff" aria-label="担当者への相談">
+  return <section className="handoff" aria-label={t('担当者への相談')}>
     {!open && <>
-      {suggested && !count && <p>「担当者に相談する」から、内容を確認して相談を送れます。</p>}
+      {suggested && !count && <p>{t('「担当者に相談する」から、内容を確認して相談を送れます。')}</p>}
       <button type="button" className="secondary" onClick={() => {
         activity();
         setEditedSteps(null);
         setSummary(turns.at(-1)?.question ?? ''); setNotice(''); setOpen(true);
-      }}>{count ? '別の相談をする' : '担当者に相談する'}</button>
+      }}>{count ? t('別の相談をする') : t('担当者に相談する')}</button>
     </>}
     {open && <form onSubmit={confirm} onChange={activity}>
-      <label>相談内容<textarea autoFocus required maxLength={4000} rows={2} value={summary}
+      <label>{t('相談内容')}<textarea autoFocus required maxLength={4000} rows={2} value={summary}
         disabled={busy || !!pending.current} onChange={e => setSummary(e.target.value)} /></label>
-      <label>試した手順（任意）<textarea maxLength={4000} rows={3} value={steps}
-        placeholder="試した操作と、その結果を入力してください"
+      <label>{t('試した手順（任意）')}<textarea maxLength={4000} rows={3} value={steps}
+        placeholder={t('試した操作と、その結果を入力してください')}
         disabled={busy || !!pending.current} onChange={e => setEditedSteps(e.target.value)} /></label>
       {editedSteps === null && !pending.current && <>
         {turns.some(t => t.status === 'pending' || t.status === 'working') &&
-          <p role="status">回答を準備しています。会話で伝えた訂正は、この欄を編集するまでは自動で反映されます。</p>}
-        {draft?.limited && <p>表示できるのは4,000文字までです。担当者に伝えたい手順を選んでください。</p>}
+          <p role="status">{t('回答を準備しています。会話で伝えた訂正は、この欄を編集するまでは自動で反映されます。')}</p>}
+        {draft?.limited && <p>{t('表示できるのは4,000文字までです。担当者に伝えたい手順を選んでください。')}</p>}
       </>}
-      <label>返信先メールアドレス<input required type="email" maxLength={254} value={email}
+      <label>{t('返信先メールアドレス')}<input required type="email" maxLength={254} value={email}
         disabled={busy || !!pending.current} onChange={e => setEmail(e.target.value)} /></label>
-      <p>{test ? '回答テストでは、相談の受付を試せます。' : '送信すると、相談内容・返信先・このチャットの履歴が担当者に共有されます。'}</p>
+      <p>{test ? t('回答テストでは、相談の受付を試せます。') : t('送信すると、相談内容・返信先・このチャットの履歴が担当者に共有されます。')}</p>
       <div className="handoff-actions">
-        <button type="submit" disabled={busy || !summary.trim() || !email.trim()}>{busy ? '送信中…' : '相談内容を送る'}</button>
+        <button type="submit" disabled={busy || !summary.trim() || !email.trim()}>{busy ? t('送信中…') : t('相談内容を送る')}</button>
         <button type="button" className="secondary" disabled={busy || !!pending.current} onClick={() => {
           activity();
           setOpen(false); setEmail(''); setSummary(''); setNotice('');
-        }}>キャンセル</button>
+        }}>{t('キャンセル')}</button>
       </div>
     </form>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status">{t(notice)}</p>}
   </section>;
 }

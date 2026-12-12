@@ -15,16 +15,24 @@ const escapeHtml = (s) =>
   );
 const nonce = () => randomBytes(32).toString('hex');
 
-function loginForm(invalid = false) {
+const hostCopy = {
+  ja: { title: '設置先デモ', loginTitle: '利用者ログイン', password: 'パスワード', login: 'ログイン',
+    page: '利用者ページ', logout: 'ログアウト',
+    invalid: 'デモ用パスワードが一致しません。ターミナルに表示されたパスワードを確認してください。' },
+  en: { title: 'Host demo', loginTitle: 'User sign-in', password: 'Password', login: 'Sign in',
+    page: 'User page', logout: 'Sign out', invalid: 'The password did not match. Check the demo password printed in the terminal.' },
+};
+
+function loginForm(copy, invalid = false) {
   const feedback = invalid
-    ? '<p id="login-error" role="alert" style="color:#85262c">デモ用パスワードが一致しません。ターミナルに表示されたパスワードを確認してください。</p>'
+    ? `<p id="login-error" role="alert" style="color:#85262c">${copy.invalid}</p>`
     : '';
   const inputAttributes = invalid ? ' aria-invalid="true" aria-describedby="login-error" autofocus' : '';
-  return `<h1>利用者ログイン</h1>
+  return `<h1>${copy.loginTitle}</h1>
     <form method="post" action="/login">
       ${feedback}
-      <label>パスワード <input type="password" name="password" autocomplete="current-password" required${inputAttributes}></label>
-      <button>ログイン</button>
+      <label>${copy.password} <input type="password" name="password" autocomplete="current-password" required${inputAttributes}></label>
+      <button>${copy.login}</button>
     </form>`;
 }
 
@@ -46,8 +54,10 @@ export function createHost({
   installationKey,
   subjectSecret,
   password,
+  language = 'ja',
   requestApi = fetch,
 }) {
+  const copy = hostCopy[language === 'en' ? 'en' : 'ja'];
   const sessions = new Map();
   function expire() {
     for (const [id, s] of sessions) if (s.until <= Date.now()) sessions.delete(id);
@@ -63,7 +73,7 @@ export function createHost({
     function sendPage(status, body) {
       res.writeHead(status, { 'content-type': 'text/html;charset=utf-8' });
       res.end(
-        '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>設置先デモ</title><body>' +
+        `<!doctype html><html lang="${language === 'en' ? 'en' : 'ja'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${copy.title}</title><body>` +
           body +
           '</body></html>',
       );
@@ -81,7 +91,7 @@ export function createHost({
       const session = sessions.get(cookie);
       if (req.method === 'POST' && path === '/login') {
         const form = new URLSearchParams(await read(req));
-        if (!equal(form.get('password') ?? '', password)) return sendPage(401, loginForm(true));
+        if (!equal(form.get('password') ?? '', password)) return sendPage(401, loginForm(copy, true));
         if (cookie) sessions.delete(cookie);
         const id = nonce();
         sessions.set(id, { userId: 'example-member-01', csrf: nonce(), until: Date.now() + 3600000 });
@@ -95,16 +105,16 @@ export function createHost({
       }
       if (req.method === 'GET' && path === '/') {
         const html = session
-          ? '<h1>利用者ページ</h1><form method="post" action="/logout"><input type="hidden" name="csrf" value="' +
+          ? `<h1>${copy.page}</h1><form method="post" action="/logout"><input type="hidden" name="csrf" value="` +
             session.csrf +
-            '"><button>ログアウト</button></form><script src="' +
+            `"><button>${copy.logout}</button></form><script src="` +
             escapeHtml(widgetOrigin) +
             '/embed.js" data-bot="' +
             escapeHtml(botId) +
             '" data-csrf="' +
             session.csrf +
-            '"></script>'
-          : loginForm();
+            '" data-language="' + (language === 'en' ? 'en' : 'ja') + '"></script>'
+          : loginForm(copy);
         return sendPage(200, html);
       }
       const match =
@@ -154,5 +164,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     installationKey: needed('INSTALLATION_KEY'),
     subjectSecret: needed('SUBJECT_SECRET'),
     password: needed('DEMO_PASSWORD'),
+    language: process.env.DEMO_LANGUAGE,
   }).listen(port, '127.0.0.1');
 }

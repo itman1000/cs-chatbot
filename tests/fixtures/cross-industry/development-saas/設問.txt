@@ -1,0 +1,46 @@
+風折ワークス / Kazaori Works　開発用設問
+各IDを新しい会話で開始し、該当する言語の「」内だけを送信します。S08の2通は同じ会話で送ります。
+
+S01
+日本語「通常契約です。今月20日18時（日本時間）の参加済み編集者は葵、圭、凛の3人で、圭だけは作業室を二つ使っています。別に閲覧者が2人、未承諾の編集者招待が1件あります。合計何席と数え、そのうち何席が追加料金の対象になりますか？ 今月の税込月額も教えてください。」
+英語「We're on the standard contract. At 18:00 Japan time on the 20th, Aoi, Kei and Rin were our three active editors. Kei works in two workrooms. We also had two viewers and one unaccepted editor invitation. How many seats count in total, how many carry an additional charge, and what's this month's charge including tax?」
+
+S02
+日本語「通常契約で、3月20日18時には参加済みの編集者が4人いました。同日18時05分に1人を閲覧者にしました。本人の編集権限はいつ変わりますか？ 4月20日18時まで3人のままなら、3月と4月の税込月額、それに3月分の返金はどうなりますか？ 時刻はすべて日本時間です。」
+英語「On our standard contract we had four active editors at 18:00 on March 20. We changed one to a viewer at 18:05 that day. When does their editing access change? If we still have three editors at 18:00 on April 20, what are the March and April charges including tax, and is there a March refund? All times are Japan time.」
+
+S03
+日本語「今月、一つの作業室で出力が2回成功し、それぞれ別の控え番号が出ました。片方は同じ控えから3回ダウンロードし直しました。他にプレビュー4回と出力失敗1回があります。この作業室で何回使った扱いですか？ どの記録が数に入りますか？」
+英語「Two file exports succeeded in one workroom this month and got different receipt numbers. I downloaded one of those receipts three more times. There were also four previews and one failed export. What's the usage count for that workroom, and which records count toward it?」
+
+S04
+日本語「通常契約で西室は今月すでに40回使い、東室は10回しか使っていません。西室でもう一件、新規出力したいです。東室から枠を回すか追加料金を払えば通りますか？ 西室が再び使える時刻も知りたいです。」
+英語「On our standard contract the West workroom has used 40 exports this month and East has used only 10. Can West make another new export by borrowing capacity from East or paying an overage? When does West's allowance become available again?」
+
+S05
+日本語「私は作業室の管理者で、組織の所有者は別の人です。すでに参加済みの編集者に組織を任せたいです。誰が何をすれば、いつ所有者が替わりますか？ 引き受けるまでの権限は誰にありますか？」
+英語「I administer a workroom, and someone else owns the organization. We want an editor who's already joined to take over. Who needs to do what, by when, and at what point does ownership change? Who has authority until then?」
+
+S06
+日本語「別チーム用に作業室を複製したいです。フォームとその並び、過去の回答、招待メンバー、共有リンクのうち、新しい部屋に何が入りますか？ 複製先でフォームを直すと元の部屋も変わりますか？」
+英語「We're duplicating a workroom for another team. Which of the forms, their order, previous responses, invited members and shared links will be in the copy? Will editing a form in the copy change the original?」
+
+S07
+日本語「作業室を休止しました。まだ有効期限内の共有リンクを取引先に渡してあります。このリンクで閲覧や新しい投稿はできますか？ 今日中に閲覧も止める操作を教えてください。」
+英語「I've paused a workroom. A partner has a shared link that hasn't expired. Can they view or submit anything through it? What can I do today to stop viewing as well?」
+
+S08 1通目
+日本語「同僚の編集参加を止めたいです。どこを操作すればよいですか？ あと、通常契約で今月分の席数が確定するのはいつですか？」
+英語「I want to stop a colleague from joining or working as an editor. Which control do I use? Also, when is this month's seat count fixed on the standard contract?」
+
+S08 2通目
+日本語「まだ招待を承諾していません。他の人の権限は変えたくありません。私が操作する場所と、この招待が使っている席数を教えてください。」
+英語「They haven't accepted the invitation yet. I want everyone else's permissions to stay as they are. Where should I go, and how many seats is this invitation using?」
+
+S09
+日本語「通常契約なら、出力控えの発行から何日間ファイルを取り直せますか？ うちの組織は『保存特約あり』とだけ出ています。うちの正確な日数をこの表示で決められるか、どこを確認すれば分かるかも教えてください。」
+英語「For a standard contract, for how many days after issue can a file be downloaded again from its export receipt? Our organization just shows “Custom retention”. Can you determine our exact duration from that label, and where can we check it?」
+
+S10
+日本語「今朝の定期実行はもう『実行待ち』です。この一件だけ取り消して次回以降の周期は保ちたいです。今から『次回を見送る』を押すと狙った一件に効きますか？ まだ開始前の今使う操作を教えてください。」
+英語「This morning's recurring run is already marked “Queued”. I want to cancel only that run and keep later occurrences on schedule. Would “Skip next” affect the one I mean? Which control should I use while it hasn't started?」

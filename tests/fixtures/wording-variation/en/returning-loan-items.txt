@@ -1,0 +1,9 @@
+# Tsumihana returns
+
+## Borrowed vases
+
+You cannot hand a borrowed vase to the driver at your next delivery. Return it at the counter of a partner florist. Open “Items on loan”, display the “Return code” for the vase and show it to the staff when handing over the vase.
+
+## Borrowed wooden crates
+
+Empty the wooden crate and hand it directly to the driver at your next delivery. No return code is needed. Partner florists do not accept wooden crates.

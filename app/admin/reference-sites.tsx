@@ -1,3 +1,4 @@
+import { useMessages } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { DocumentHeading } from './document-heading';
 import { settingsLoadError } from './request-error';
@@ -12,6 +13,7 @@ export function ReferenceSites({ botPath, request }: {
   botPath: string;
   request: AdminRequest;
 }) {
+  const { t } = useMessages();
   const sitesPath = botPath + '/reference-sites';
   const [url, setUrl] = useState('');
   const [sites, setSites] = useState<Site[] | null>(null);
@@ -66,29 +68,29 @@ export function ReferenceSites({ botPath, request }: {
 
   return (
     <div>
-      <DocumentHeading>Web検索の優先参照先</DocumentHeading>
+      <DocumentHeading>{t('Web検索の優先参照先')}</DocumentHeading>
       <form onSubmit={event => { event.preventDefault(); void apply(); }}>
-        <label>サイトのURL
+        <label>{t('サイトのURL')}
           <input type="url" required value={url} disabled={busy} onChange={e => setUrl(e.target.value)} />
         </label>
-        <p>案内資料だけでは回答できないときや、最新情報を確認するときに、質問に関連する登録先のページを優先して調べます。</p>
-        <button disabled={busy || !url.trim()}>{pending === 'register' ? '登録中…' : 'サイトを登録'}</button>
+        <p>{t('案内資料だけでは回答できないときや、最新情報を確認するときに、質問に関連する登録先のページを優先して調べます。')}</p>
+        <button disabled={busy || !url.trim()}>{pending === 'register' ? t('登録中…') : t('サイトを登録')}</button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
       <section className="research-sites">
-        <h3>登録済みのサイト</h3>
-        {listError ? <p role="alert">{listError}</p> : sites === null ? <p>読み込み中です。</p> : sites.length ? (
+        <h3>{t('登録済みのサイト')}</h3>
+        {listError ? <p role="alert">{t(listError)}</p> : sites === null ? <p>{t('読み込み中です。')}</p> : sites.length ? (
           <ul className="installation-list">
             {sites.map(site => (
               <li key={site.id}>
                 <span>{site.url}</span>
                 <button className="secondary" disabled={busy} onClick={() => apply(site)}
-                  aria-label={site.url + ' の登録を解除'}>登録を解除</button>
+                  aria-label={t('{url}の登録を解除', { url: site.url })}>{t('登録を解除')}</button>
               </li>
             ))}
           </ul>
-        ) : <p>サイトはまだ登録されていません。</p>}
+        ) : <p>{t('サイトはまだ登録されていません。')}</p>}
       </section>
     </div>
   );

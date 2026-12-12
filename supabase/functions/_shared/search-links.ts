@@ -1,3 +1,5 @@
+import type { Language } from './language.ts';
+
 export interface SearchLink {
   title: string;
   url: string;
@@ -17,6 +19,7 @@ export interface ChatTurnData {
   question: string;
   status: string;
   answer: string | null;
+  answerLanguage?: Language;
   attemptedSteps?: string[];
   correctedSteps?: string[];
 }
@@ -24,8 +27,8 @@ export interface ChatTurnData {
 export type VisitorTurn = ChatTurnData & { sources: SearchLink[] };
 export type StoredTurn = ChatTurnData & { sources: StoredCitation[] };
 
-export function visitorTurn({ jobId, question, status, answer, attemptedSteps, correctedSteps, sources }: StoredTurn): VisitorTurn {
-  return { jobId, question, status, answer, attemptedSteps, correctedSteps, sources: publicSearchLinks(answer, sources) };
+export function visitorTurn({ jobId, question, status, answer, answerLanguage, attemptedSteps, correctedSteps, sources }: StoredTurn): VisitorTurn {
+  return { jobId, question, status, answer, answerLanguage, attemptedSteps, correctedSteps, sources: publicSearchLinks(answer, sources) };
 }
 
 export function linkUrl(value?: string) {

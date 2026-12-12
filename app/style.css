@@ -58,6 +58,7 @@ a.button-link {
 }
 button:focus-visible,
 a.button-link:focus-visible,
+.language-select select:focus-visible,
 textarea:focus-visible {
   outline: 3px solid #508cda;
   outline-offset: 2px;
@@ -97,6 +98,9 @@ textarea:focus-visible {
   font-weight: 600;
   text-decoration: underline;
   overflow-wrap: anywhere;
+}
+.search-citation:lang(en) {
+  margin-inline-start: .2em;
 }
 small {
   display: block;
@@ -144,6 +148,29 @@ button:disabled {
 }
 .standalone {
   padding: 8vh 8vw;
+}
+.language-select {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 8px;
+}
+.language-select label {
+  white-space: nowrap;
+}
+.language-select select {
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .375rem .625rem;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: #fff;
+  color: #183630;
+  font: inherit;
+}
+.standalone .language-select {
+  margin-block-start: .75rem;
 }
 .not-found {
   max-width: 38rem;

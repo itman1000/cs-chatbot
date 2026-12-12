@@ -14,7 +14,7 @@ test('Markdownの見出し階層とコードブロック、および長いテキ
   const chunks = await extractSections(utf8(source), 'test.txt');
   assert.equal(chunks.length, 2);
   assert.equal(chunks.map((c) => c.text).join(''), source);
-  assert.ok(chunks.every((c) => c.location === '本文' && Array.from(c.text).length <= 4000));
+  assert.ok(chunks.every((c) => c.location === '本文' && c.locationEn === 'Body' && Array.from(c.text).length <= 4000));
   await assert.rejects(() => extractSections(utf8('## 見出しだけ'), 'test.md'), /empty_text/);
   await assert.rejects(() => extractSections(new Uint8Array([0xff]), 'a.txt'), /invalid_utf8/);
   await assert.rejects(() => extractSections(utf8('x\u0000y'), 'a.txt'), /binary_file/);
@@ -31,7 +31,7 @@ test('B12: .txt・.mdは256 KiBのUTF-8原本を最後まで取り込み、1バ�
 test('テキストファイルの見出しを出典にし、本文のない手順とコード例も残す', async () => {
   const input = '概要\r\n\r\n# 起動\r\n## 電源を入れる\r\n## 画面を確認\r\n~~~txt\r\n# 表示例\r\n~~~\r\n## 完了';
   assert.deepEqual(await extractSections(utf8(input), '手順.TXT'), [
-    { location: '本文', text: '概要' },
+    { location: '本文', locationEn: 'Body', text: '概要' },
     { location: '起動 › 電源を入れる', text: '## 電源を入れる' },
     { location: '起動 › 画面を確認', text: '~~~txt\n# 表示例\n~~~' },
     { location: '起動 › 完了', text: '## 完了' },

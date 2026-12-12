@@ -14,10 +14,12 @@ function enabled(setting?: Element) {
 }
 
 function pageLabel(type: string, firstPage: boolean, evenPages: boolean) {
-  if (type === 'first') return '（先頭ページ）';
-  if (!evenPages) return firstPage ? '（先頭ページ以外）' : '';
+  if (type === 'first') return ['（先頭ページ）', ' (first page)'];
+  if (!evenPages) return firstPage ? ['（先頭ページ以外）', ' (except first page)'] : ['', ''];
   const parity = type === 'even' ? '偶数ページ' : '奇数ページ';
-  return '（' + parity + (firstPage ? '・先頭を除く）' : '）');
+  const parityEn = type === 'even' ? 'even pages' : 'odd pages';
+  return ['（' + parity + (firstPage ? '・先頭を除く）' : '）'),
+    ' (' + parityEn + (firstPage ? ', excluding first page)' : ')')];
 }
 
 export async function withHeadersAndFooters(
@@ -36,8 +38,11 @@ export async function withHeadersAndFooters(
   const result: Section[] = [];
   for (const [i, group] of groups.entries()) {
     const scope = groups.length > 1 ? 'セクション' + (i + 1) + ' › ' : '';
+    const scopeEn = groups.length > 1 ? 'Section ' + (i + 1) + ' › ' : '';
     const firstPage = enabled(child(group.properties, 'titlePg'));
-    for (const part of group.body) result.push({ location: scope + part.location, text: part.text });
+    for (const part of group.body) result.push(scope ? {
+      location: scope + part.location, locationEn: scopeEn + (part.locationEn ?? part.location), text: part.text,
+    } : part);
     for (const ref of references[i]) {
       const type = ref.getAttributeNS(word, 'type');
       if (!['first', 'default', 'even'].includes(type ?? '')) throw new InvalidOriginal('invalid_docx');
@@ -61,9 +66,15 @@ export async function withHeadersAndFooters(
         parts = await read(root, path);
         cache.set(cacheKey, parts);
       }
-      const variant = pageLabel(type, firstPage, evenPages);
-      const location = scope + (group.heading ? group.heading + ' › ' : '') + (header ? 'ヘッダー' : 'フッター') + variant;
-      for (const part of parts) result.push({ location: location + (part.location ? ' › ' + part.location : ''), text: part.text });
+      const [variant, variantEn] = pageLabel(type, firstPage, evenPages);
+      const heading = group.heading ? group.heading + ' › ' : '';
+      const location = scope + heading + (header ? 'ヘッダー' : 'フッター') + variant;
+      const locationEn = scopeEn + heading + (header ? 'Header' : 'Footer') + variantEn;
+      for (const part of parts) result.push({
+        location: location + (part.location ? ' › ' + part.location : ''),
+        locationEn: locationEn + (part.location ? ' › ' + (part.locationEn ?? part.location) : ''),
+        text: part.text,
+      });
       if (result.length > 512) throw new InvalidOriginal('too_many_sections');
     }
   }

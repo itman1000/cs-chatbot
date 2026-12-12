@@ -1,0 +1,113 @@
+begin;
+
+create or replace function cs_private.resolve_answer_language(setting text,display text,question text) returns text
+language sql immutable strict set search_path='' as $language$
+  with main as (
+    -- Preserve parenthesized requests and reports while removing trailing environment notes.
+    select regexp_replace(question,
+      $context$([[:space:]。！？!?…]*[(（](?![^()（）]*(?:[?？]|(?:でき|使え|開け|進め|つながら|表示され)(?:ません|ない)|届(?:きません|かない)|(?:エラー|問題)が(?:出|あり)|\m(?:cannot|can't|unable to)\M))[^()（）]*[)）])+[[:space:]。！？!?…]*$$context$, '', 'i') as text
+  ), request as (
+    select regexp_replace(text,
+      '([。！？.!?[:space:]]+(error([[:space:]]+code)?|code)|エラー(コード)?)[:：#[:space:]]+[a-z0-9._-]+[。.![:space:]]*$', '', 'i') as text
+    from main
+  ), unquoted as (
+    select regexp_replace(text,
+      $quotes$「[^」]*」|『[^』]*』|"[^"]*"|“[^”]*”|(?<![[:alnum:]_])(?:'(?:[^'\r\n]|(?<=[[:alnum:]])'(?=[[:alnum:]]))*'|‘(?:[^’\r\n]|(?<=[[:alnum:]])’(?=[[:alnum:]]))*’)(?![[:alnum:]_])$quotes$, ' ', 'g') as text
+    from request
+  ), reverse_context as (
+    select text,reverse(regexp_replace(text,'[[:space:]。！？!?…]*$','')) as tail
+    from unquoted
+  ), parentheses as (
+    -- Walk the bracket tokens from the end, counting nested groups in either width.
+    select token[1] as gap,token[2] as marker,n,
+      sum(length(token[1])+1) over suffix as consumed,
+      sum(case when token[2] ~ '[)）]' then 1 else -1 end) over suffix as depth
+    from reverse_context
+    cross join lateral regexp_matches(
+      case when tail ~ '^[)）]' then tail else '' end,'([^()（）]*)([()（）])','g'
+    ) with ordinality as tokens(token,n)
+    window suffix as (order by n rows unbounded preceding)
+  ), trailing_groups as (
+    select consumed,depth,
+      bool_or(depth<0 or (depth=1 and marker ~ '[)）]' and gap ~ '[^[:space:]]'))
+        over (order by n rows unbounded preceding) as past_suffix
+    from parentheses
+  ), context as (
+    select text,coalesce(regexp_replace(left(text,length(tail)-(
+      select max(consumed)::int from trailing_groups where depth=0 and not past_suffix
+    )),'[[:space:]]+$',''),text) as outside
+    from reverse_context
+  ), input_parts as (
+    select outside as text,false as supplemental from context
+    union all
+    select regexp_replace(substr(text,length(outside)+1),'[()（）]+',E'\n','g'),true
+    from context where text<>outside
+  ), lines as (
+    select line, line_no, supplemental,
+      lead(line) over(partition by supplemental order by line_no) ~ '[^[:space:]]' as has_next_line
+    from input_parts cross join lateral regexp_split_to_table(text, '\r?\n') with ordinality as input_lines(line,line_no)
+    where line ~ '[^[:space:]]'
+  ), clauses as (
+    select part, line_no, clause_no, has_next_line, supplemental,
+      regexp_replace(regexp_replace(part,'[。！？.!?…–—:：)）[:space:]-]+$',''),
+        '^[[:blank:]]*(?:(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening))[[:blank:]]*,[[:blank:]]*)+', '', 'i') as phrase
+    from lines cross join lateral regexp_split_to_table(
+      regexp_replace(line, '([。！？!?]+|\.(?=[[:space:]]|$)|[[:blank:]]+[–—-][[:blank:]]+)', '\1' || E'\n', 'g'), '\n+')
+      with ordinality as parts(part,clause_no)
+  ), signals as (
+    select *, (
+      phrase ~* '^\s*(how|what|when|where|why|which|who|unable\s+to)\s'
+      or phrase ~* '^\s*(please\s+)?(help|explain|describe|compare|show\s+(?:me|(?:instructions|steps|directions)(?:\s+(?:for|to))?)|tell\s+me|let\s+me\s+know)\s'
+      or phrase ~* '^\s*(please\s+)?(?:provide|give|send)\s+(?:me\s+)?(?:instructions|steps|directions|guidance|help)\M'
+      or phrase ~* '^\s*(i|we)\s+(need help|would like to know)\M'
+      or phrase ~* '^\s*(can|could|would|does|do|is|are|should)\s+(i|we|you|it|there)\M'
+      or (part ~ '[?？][!！?？[:space:]]*$' and phrase ~* '^\s*(can|could|would|does|do|is|are|should)\s')
+    ) as english_request, (
+      phrase ~ '(ですか|ますか|でしょうか|たい(?:です)?|お願いします|(?:教えて|説明して|案内して|示して|調べて|翻訳して|比較して|助けて)(?:ください)?)$'
+      or (part ~ '[?？][!！?？[:space:]]*$' and phrase ~ '[ぁ-ゖァ-ヺ一-龯々]')
+    ) as japanese_request
+    from clauses
+  ), candidates as (
+    select *, case
+      when phrase ~ '(と|って)[[:space:]]*(表示|出[るたてま]|書かれ|いう(エラー|メッセージ))' then 'ja'
+      when english_request then 'en'
+      when phrase ~* '^\s*(can|could|would|does|do|is|are|should|please)\s'
+        or phrase ~* '^\s*(i|we)([''’](m|re|ve|d|ll)|\s+[a-z]+([''’]t)?)\s'
+        or phrase ~* '^\s*(my|our|the|this|that)\s+([a-z0-9_-]+\s+){1,5}(shows?|says?|displays?|reads?|returns?|reports?|is|has)\s' then 'en'
+      when japanese_request or phrase ~ '[ぁ-ゖ]$' or phrase ~ '(って|[のをはがにへでと])[ァ-ヺ一-龯々ー]+$'
+        or phrase ~ '(^|[[:space:]])[ぁ-ゖァ-ヺ一-龯々ー]{2,}$' then 'ja'
+    end as language
+    from signals
+  ), ranked as (
+    select language, line_no, clause_no, supplemental, case
+      -- An explicit request can introduce a pasted line that reads like a question.
+      when language='ja' and japanese_request then
+        case when has_next_line and phrase ~ '(次の|以下の|下記の|この).*(画面|文言|表示|ボタン|項目|エラー|メッセージ|警告)' then 2 else 1 end
+      when language='en' and english_request then
+        case when has_next_line and (
+          phrase ~* '\m(?:the following|this|the)\s+(?:error(?:\s+message)?|screen|message|dialog|button|label|menu|warning)(?:\s+(?:shown\s+)?below)?\M'
+          or phrase ~* '\m(?:the following|below)$') then 2 else 1 end
+      else 0
+    end as priority
+    from candidates where language is not null
+  )
+  select case
+    when setting<>'auto' then setting
+    else coalesce(
+      -- A pasted question in parentheses is a fallback for an explicit request outside it.
+      (select language from ranked
+        order by (priority>0 and not supplemental) desc,priority desc,supplemental,line_no desc,clause_no desc limit 1),
+      case
+        when text ~ '[ぁ-ゖァ-ヺ一-龯々]' and
+          length(regexp_replace(text,'[^ぁ-ゖァ-ヺ一-龯々]','','g'))*2 >= length(regexp_replace(text,'[^A-Za-z]','','g')) then 'ja'
+        when question ~ '[A-Za-z]' then 'en'
+        when question ~ '[ぁ-ゖァ-ヺ一-龯々]' then 'ja'
+        when display='en' then 'en'
+        else 'ja'
+      end
+    )
+  end
+  from unquoted;
+$language$;
+
+commit;

@@ -237,3 +237,124 @@ test('サイト内調査ではインライン装飾や改行を含む見出し�
     true, true);
   assert.equal(page.text, '## 窓口の受付時間 （平日）\n9時〜17時');
 });
+
+test('英語の問い合わせから公開の製品名を選び、氏名・住所・受付番号・秘密を外す', () => {
+  const questions = [
+    'How do I turn on versioning in Amazon S3? My name is Jane Doe, order number ZXPrivate, shipping address: 27 Quiet Lane.',
+    'The verification code is GreenCode. My email is jane@example.test.',
+  ];
+  assert.deepEqual(publicSearchTerms(['Amazon S3', 'Jane Doe', 'ZXPrivate', 'Quiet Lane', 'GreenCode', 'jane'], questions), ['Amazon S3']);
+});
+
+test('E08: 英語で担当業務を示す文と、自己紹介や連絡先を区別する', () => {
+  const terms = ['Jane', 'Doe', 'Grafana', 'dashboard', 'alert rules', 'jane.doe'];
+  for (const role of ["I'm taking over", 'I am responsible for', 'I’m in charge of']) {
+    const question = "I'm Jane Doe. " + role + ' the Grafana dashboard. List the alert rules. Email: jane.doe@example.test';
+    assert.deepEqual(publicSearchTerms(terms, [question], 8), ['Grafana', 'dashboard', 'alert rules'], role);
+  }
+  assert.deepEqual(publicSearchTerms(terms, ["I'm Jane Doe, responsible for the Grafana dashboard."]), []);
+});
+
+test('E08: 英文の自己紹介と複数部分の住所を除き、続く質問の製品名と機能名を残す', () => {
+  for (const intro of [
+    "My name's Jane Doe.", 'My name’s Jane Doe.', 'My name is Dr. Jane A. Doe.',
+    'My name is Jane Doe,', 'I’m Jane Doe.', 'Full name: Doe, Jane.',
+    "I'm jane doe.", 'Hi, Jane Doe here.', 'Hello! jane a. doe here.', 'This is Jane from Exampleville.',
+    'My shipping address is 42 Sample Street, Exampleville, TX.',
+    'My address’s 42 Sample St., Exampleville, TX.',
+    'Shipping address: 42 Sample St., Apt. 3,\nExampleville, TX.',
+    'I live at 42 Sample Street, Exampleville, TX.',
+  ]) {
+    const question = intro + ' How do I enable versioning in Amazon S3?';
+    const terms = ['Jane Doe', 'Jane', 'Doe', 'Sample Street', 'Exampleville', 'TX', 'Amazon S3', 'versioning'];
+    assert.deepEqual(publicSearchTerms(terms, [question], 8), ['Amazon S3', 'versioning'], intro);
+  }
+  assert.deepEqual(publicSearchTerms(['Next.js', 'Jane', 'Doe'], [
+    "I'm using Next.js. My name is Jane Doe.",
+  ]), ['Next.js']);
+  assert.deepEqual(publicSearchTerms(['Exampleville', 'Next.js'], [
+    'See https://example.test/?city=Exampleville for my account. How do I use Next.js?',
+  ]), ['Next.js']);
+});
+
+test('E08: 氏名や住所の改行を質問と区別し、別の質問と製品名の欄を検索対象にする', () => {
+  const terms = ['Jane', 'Doe', 'Smith', 'Do Street', 'Exampleville', 'Amazon S3', 'versioning'];
+  for (const question of [
+    'Name:\r\nCan Smith\r\nShipping address:\r\n42 Do Street\r\nExampleville\r\nQuestion: Amazon S3 versioning?',
+    'Which product\nName: Jane Doe\nAddress: 42 Do Street\nExampleville\nHow do I enable Amazon S3 versioning?',
+    'My name is Jane Doe, and I’m having trouble with Amazon S3 versioning.',
+    'Full name: Jane Doe\nProduct name: Amazon S3\nFeature name: versioning',
+    'My name is Jane Doe. I get an error when I enable Amazon S3 versioning.',
+    'My name is Jane Doe. I am unable to turn on Amazon S3 versioning.',
+    'My name is Jane Doe. I’m unable to turn on Amazon S3 versioning.',
+    'This is Amazon S3 versioning. How do I configure it?',
+    'My name is Jane Doe. This is Amazon S3 versioning. How do I configure it?',
+    'This is a question about Amazon S3 versioning.',
+    'My name is Jane Doe. I’m looking for the Amazon S3 versioning option.',
+    'My name is Jane Doe and I need help with Amazon S3 versioning.',
+    "I'm Jane Doe but I get an error when I use Amazon S3 versioning.",
+  ]) assert.deepEqual(publicSearchTerms(terms, [question], 8), ['Amazon S3', 'versioning'], question);
+  assert.deepEqual(publicSearchTerms(terms, ['Name:\nCan Smith\nAddress:\nDo Street\nExampleville'], 8), []);
+});
+
+test('E08: 氏名や住所の欄が次の発言に続いても検索語から除外する', () => {
+  const terms = ['Jane', 'Doe', 'Jane Doe', 'Exampleville', 'Amazon S3', 'versioning', 'Do Street'];
+  for (const questions of [
+    ['My name is', 'Jane Doe', 'How do I enable Amazon S3 versioning?'],
+    ['Name:', 'Jane Doe', 'Address:', '42 Do Street, Exampleville', 'How do I enable Amazon S3 versioning?'],
+    ['Name:', 'Jane Doe\nShipping address:', '42 Do Street, Exampleville', 'How do I enable Amazon S3 versioning?'],
+    ['氏名：', 'Jane Doe', '住所：', '42 Do Street, Exampleville', 'How do I enable Amazon S3 versioning?'],
+    ['Jane Doe here. How do I enable Amazon S3 versioning?'],
+  ]) {
+    assert.deepEqual(publicSearchTerms(terms, questions, 8), ['Amazon S3', 'versioning'], questions.join(' / '));
+  }
+  assert.deepEqual(publicSearchTerms(terms, ['My name is Jane Doe.', 'Amazon S3 versioning'], 8),
+    ['Amazon S3', 'versioning']);
+});
+
+test('E08: 別々に届いた識別番号と住所の各部分、姓と名の欄を検索語から除く', () => {
+  for (const questions of [
+    ['注文番号：', 'ExampleAB', '発送先住所：42 Sample Street、', 'Exampleville'],
+    ['Order number:', 'ExampleAB', 'Shipping address: 42 Sample Street', 'Exampleville, EX.'],
+    ['Order #', 'ExampleAB', 'Address:', '42 Sample Street', 'Exampleville, EX.'],
+    ['姓：架空原、名：見本子。'],
+  ]) {
+    assert.deepEqual(publicSearchTerms(
+      ['Amazon S3', 'versioning', 'ExampleAB', 'Sample Street', 'Exampleville', '架空原', '見本子'],
+      [...questions, 'How do I enable Amazon S3 versioning?'], 8,
+    ), ['Amazon S3', 'versioning']);
+  }
+});
+
+test('E08: 以前の欄で識別した値は再掲しても除き、住所の後の別の障害報告は検索できる', () => {
+  const terms = ['ExampleAB', 'ExampleAB versioning', 'Exampleville', 'Amazon S3', 'versioning'];
+  assert.deepEqual(publicSearchTerms(terms, [
+    'Order number: ExampleAB', 'Shipping address: 42 Sample Street, Exampleville.',
+    'Can I use Exampleville and ExampleAB versioning with Amazon S3?',
+  ]), ['Amazon S3', 'versioning']);
+  assert.deepEqual(publicSearchTerms(terms, [
+    '住所は架空市見本町です。', 'Amazon S3でversioningを設定できません。',
+  ]), ['Amazon S3', 'versioning']);
+});
+
+test('E08: 番号の表記ゆれと日本語を含むメールを除き、公開語を残す', () => {
+  assert.deepEqual(publicSearchTerms(
+    ['AB7XZ', 'AB 7XZ', 'AB7XZ versioning', 'アオイ', 'Amazon S3', 'versioning'],
+    ['Order number: AB-7XZ', 'アオイ@example.test', 'Can I enable Amazon S3 versioning for AB7XZ or AB 7XZ?'], 8,
+  ), ['Amazon S3', 'versioning']);
+  assert.deepEqual(publicSearchTerms(['Microsoft 365'], ['氏名 山田太郎。Microsoft 365を使いたい。']), ['Microsoft 365']);
+  assert.deepEqual(publicSearchTerms(['山田太郎'], ['氏名 山田太郎。']), []);
+  for (const first of ['Order\nnumber: ＱＸ·８ＰＬ。', '注文番号：`QX.8PL`で配送状況を確認したいです。']) {
+    assert.deepEqual(publicSearchTerms(['QX8PL', '8PL', 'Next.js'], [
+      first, 'How do I use Next.js? QX8PL and 8PL.',
+    ]), ['Next.js']);
+  }
+});
+
+test('E08: 障害報告中の製品名を氏名や住所の入力値として扱わない', () => {
+  assert.deepEqual(publicSearchTerms(['Microsoft Teams', 'notification settings'], [
+    'I am experiencing a problem with Microsoft Teams.',
+    'How do I change notification settings in Microsoft Teams?',
+  ]), ['Microsoft Teams', 'notification settings']);
+  assert.deepEqual(publicSearchTerms(['Microsoft 365'], ['請求先住所をMicrosoft 365で変更できません。']), ['Microsoft 365']);
+});

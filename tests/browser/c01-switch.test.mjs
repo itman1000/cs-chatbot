@@ -4,6 +4,149 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
+async function serveExport(page, widget) {
+  await page.route(widget + '/**', async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    const file = ['/admin/', '/chat/'].includes(pathname) ? pathname + 'index.html' : pathname;
+    if (file === '/embed.js' || file === '/chat/index.html' || file === '/admin/index.html' || file.startsWith('/_next/static/')) {
+      await route.fulfill({ path: fileURLToPath(new URL('../../out' + file, import.meta.url)) });
+    } else await route.fulfill({ status: 404 });
+  });
+}
+
+test('管理ヘッダーの言語選択とログアウトは日英とも横幅に合わせて配置する', async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const origin = 'http://127.0.0.1:4101';
+  await serveExport(page, origin);
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [], canCreate: false } }));
+  await page.goto(origin + '/admin/');
+  await page.getByLabel('管理者用パスワード').fill('demo');
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+  const header = page.locator('.admin-header');
+  await header.getByRole('button').waitFor();
+  for (const [language, label] of [['ja', '表示言語'], ['en', 'Language']]) {
+    await header.getByRole('combobox').selectOption(language);
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const picker = header.getByRole('combobox', { name: label, exact: true });
+      const [caption, field, logout] = await Promise.all([
+        header.getByText(label, { exact: true }).boundingBox(), picker.boundingBox(), header.getByRole('button').boundingBox(),
+      ]);
+      assert.ok(caption.x >= 0 && logout.x + logout.width <= width);
+      assert.ok(caption.x + caption.width <= field.x || caption.y + caption.height <= field.y);
+      assert.ok(field.x + field.width <= logout.x || field.y + field.height <= logout.y);
+      if (width === 1440) {
+        const lineHeight = await header.locator('label').evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+        assert.ok(caption.height <= lineHeight + 1);
+        assert.ok(Math.abs(field.y - logout.y) <= 1 && Math.abs(field.height - logout.height) <= 1);
+      }
+    }
+  }
+});
+
+test('E01: ログイン画面で選んだ言語を管理画面に引き継ぐ', { timeout: 30000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const origin = 'http://127.0.0.1:4101';
+  await serveExport(page, origin);
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [], canCreate: false } }));
+  await page.route(origin + '/api/admin/logout', route => route.fulfill({ status: 204 }));
+  await page.goto(origin + '/admin/');
+  await page.evaluate(() => localStorage.setItem('cs.admin.language.demo-admin', 'ja'));
+
+  const languagePicker = page.getByRole('combobox', { name: /^(表示言語|Language)$/ });
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await languagePicker.selectOption('en');
+  await signIn.waitFor();
+  await page.reload();
+  await page.getByLabel('Admin password', { exact: true }).fill('demo');
+  await signIn.click();
+  await signOut.waitFor();
+  await page.getByText('You have no assigned bots. Contact the service operator.', { exact: true }).waitFor();
+  assert.equal(await languagePicker.inputValue(), 'en');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+
+  await signOut.click();
+  await signIn.waitFor();
+  assert.equal(await languagePicker.inputValue(), 'en');
+  await page.getByLabel('Admin password', { exact: true }).fill('demo');
+  await signIn.click();
+  await signOut.waitFor();
+  assert.equal(await languagePicker.inputValue(), 'en');
+  await signOut.click();
+  await signIn.waitFor();
+
+  await languagePicker.selectOption('ja');
+  await page.getByLabel('管理者用パスワード').fill('demo');
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+  await page.getByRole('button', { name: 'ログアウト', exact: true }).waitFor();
+  assert.equal(await languagePicker.inputValue(), 'ja');
+});
+
+test('ファイル取り込みと再アップロードの選択欄は管理画面の表示言語に従う', { timeout: 30000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'ja-JP' });
+  page.setDefaultTimeout(5000);
+  const origin = 'http://127.0.0.1:4101';
+  const bot = randomUUID();
+  const original = { name: '添付資料.txt', mimeType: 'text/plain', buffer: Buffer.from('test document') };
+  const draft = {
+    id: randomUUID(), documentId: randomUUID(), title: 'Upload fixture',
+    filename: original.name, size: original.buffer.length, status: 'uploading', version: 1, error: null,
+  };
+  const botApi = origin + '/api/admin/bots/' + bot;
+  await serveExport(page, origin);
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [{ id: bot, name: 'Test bot' }] } }));
+  await page.route(botApi + '/documents', route => route.fulfill({ json: [] }));
+  await page.route(botApi + '/imports', route => route.fulfill({ json: [draft] }));
+  await page.route(botApi + '/imports/' + draft.id + '?view=summary', route => route.fulfill({ json: draft }));
+  await page.goto(origin + '/admin/?bot=' + bot + '&view=imports');
+  await page.getByLabel('管理者用パスワード').fill('demo');
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+
+  const picker = page.locator('.file-picker').first();
+  const languageSelect = page.getByRole('combobox', { name: /^(表示言語|Language)$/ });
+  await picker.getByText('ファイルを選択', { exact: true }).waitFor();
+  await picker.getByText('ファイルが選択されていません', { exact: true }).waitFor();
+  await languageSelect.selectOption('en');
+  await picker.getByText('No file chosen', { exact: true }).waitFor();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    picker.getByText('Choose file', { exact: true }).click(),
+  ]);
+  await chooser.setFiles(original);
+  await picker.getByText(original.name, { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Start import' }).isEnabled(), true);
+
+  await page.getByRole('button', { name: 'Upload fixture · Version 1 · Waiting for upload' }).click();
+  const retryPicker = page.locator('.import-review .file-picker');
+  await retryPicker.getByText('Choose file', { exact: true }).waitFor();
+  await retryPicker.getByText('No file chosen', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Upload again', exact: true }).isDisabled(), true);
+  const retryInput = page.getByLabel('Choose the original file again', { exact: true });
+  await retryInput.focus();
+  const [retryChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    retryInput.press('Enter'),
+  ]);
+  await retryChooser.setFiles(original);
+  await retryPicker.getByText(original.name, { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Upload again', exact: true }).isEnabled(), true);
+
+  await languageSelect.selectOption('ja');
+  await retryPicker.getByText('ファイルを選択', { exact: true }).waitFor();
+  await retryPicker.getByText(original.name, { exact: true }).waitFor();
+});
+
 // Playwright serves the exported chat and embed.js on a different origin from
 // the test portal. Only the portal sessions and chat API responses are fixtures.
 test('C01: 回答待ちでログアウトしても次の利用者に前の本文と遅延回答が出ない', { timeout: 30000 }, async t => {
@@ -17,13 +160,7 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
   t.after(() => release.resolve());
   const turns = new Map();
   let session, shownPending = false;
-  await page.route(widget + '/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const file = pathname === '/chat/' ? '/chat/index.html' : pathname;
-    if (file === '/embed.js' || file === '/chat/index.html' || file.startsWith('/_next/static/')) {
-      await route.fulfill({ path: fileURLToPath(new URL('../../out' + file, import.meta.url)) });
-    } else await route.fulfill({ status: 404 });
-  });
+  await serveExport(page, widget);
   await page.route(portal + '/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
     const headers = await req.allHeaders();
@@ -45,7 +182,7 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
           + '/embed.js" data-bot="c01" data-csrf="' + session.csrf + '"></script>'
         : '<form action="/login" method="post"><button name="user" value="あおい">あおいでログイン</button><button name="user" value="ひかり">ひかりでログイン</button></form>';
       return route.fulfill({ contentType: 'text/html; charset=utf-8',
-        body: '<!doctype html><meta charset="utf-8"><style>iframe { display: block !important; }</style>' + body });
+        body: '<!doctype html><html lang="ja"><meta charset="utf-8"><style>iframe { display: block !important; }</style>' + body });
     }
     if (!signedIn || headers['x-csrf-token'] !== session.csrf) return route.fulfill({ status: 401, json: {} });
     const base = '/support-api/chat/conversations', chat = base + '/' + session.chat;
@@ -121,4 +258,115 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
   assert.equal(await page.getByRole('button', { name: 'サポートに質問' }).count(), 0);
   await page.getByRole('button', { name: 'ページを再読み込み' }).click();
   await page.getByRole('button', { name: 'ひかりでログイン' }).waitFor();
+});
+
+test('E05: 言語を確定してから表示し、取得失敗時はタグ・設置先・ブラウザーの順に選ぶ', { timeout: 30000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'en-US' });
+  page.setDefaultTimeout(6000);
+  const portal = 'http://host.localhost', widget = 'http://widget.localhost';
+  await serveExport(page, widget);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.firstChatText = '';
+    new MutationObserver(() => {
+      const label = document.querySelector('button[aria-expanded], .chat h1')?.innerText;
+      if (label && !window.firstChatText) window.firstChatText = label;
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  let hostLanguage, fallback, reply;
+  const delayed = Promise.withResolvers(), release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  await page.route(portal + '/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="' + hostLanguage + '"><body><script src="' + widget +
+        '/embed.js" data-bot="e01" data-csrf="fixture"' + (fallback ? ' data-language="' + fallback + '"' : '') + '></script>' });
+    if (path !== '/support-api/chat/conversations') return route.fulfill({ status: 404 });
+    if (reply === 'delayed') {
+      delayed.resolve();
+      await release.promise;
+      return route.fulfill({ json: { displayLanguage: 'en' } });
+    }
+    if (reply === 'timeout') {
+      await page.waitForFunction(() => document.querySelector('button[aria-expanded]') !== null);
+      return route.abort().catch(() => {});
+    }
+    return reply ? route.fulfill({ json: { displayLanguage: reply } }) : route.fulfill({ status: 503 });
+  });
+  for (const scenario of [
+    ['ja', 'ja', 'delayed', 'en'], ['en-GB', '', 'ja', 'ja'], ['en-GB', '', 'auto', 'en'],
+    ['ja', '', 'auto', 'ja'], ['ja', 'en', '', 'en'], ['en', '', '', 'en'],
+    ['ja', '', '', 'ja'], ['fr', '', '', 'en'], ['en', '', 'timeout', 'en'],
+  ]) {
+    [hostLanguage, fallback, reply] = scenario;
+    const english = scenario[3] === 'en';
+    await page.goto(portal, { waitUntil: 'domcontentloaded' });
+    if (reply === 'delayed') {
+      await delayed.promise;
+      assert.equal(await page.locator('button, iframe').count(), 0);
+      release.resolve();
+    }
+    const open = english ? 'Ask support' : 'サポートに質問';
+    await page.getByRole('button', { name: open, exact: true }).click();
+    assert.equal(await page.evaluate(() => window.firstChatText), open);
+    const frame = page.frameLocator('iframe');
+    const title = english ? 'Support chat' : 'サポートチャット';
+    await frame.getByRole('heading', { name: title, exact: true }).waitFor();
+    assert.equal(await frame.locator('html').getAttribute('lang'), scenario[3]);
+    assert.equal(await frame.locator('body').evaluate(() => window.firstChatText), title);
+    await frame.getByLabel(english ? 'Question' : '質問', { exact: true }).fill('Sample');
+    await page.getByRole('button', { name: english ? 'Close' : '閉じる', exact: true }).click();
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('E06: 失敗案内は受付時の言語、出典リンクのラベルはチャットの表示言語を使う', { timeout: 20000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'ja-JP' });
+  page.setDefaultTimeout(6000);
+  const portal = 'http://host.localhost', widget = 'http://widget.localhost';
+  const base = '/support-api/chat/conversations', chat = base + '/' + randomUUID();
+  const jobId = randomUUID(), question = 'Can I track a parcel?';
+  const guide = 'Check the delivery guide.';
+  const earlier = { jobId: randomUUID(), question: 'Where can I find delivery information?', status: 'answered',
+    answer: guide, answerLanguage: 'en', sources: [{ title: '配送ガイド', url: 'https://help.example.test/delivery', offsets: [guide.length] }] };
+  let submitted = false;
+  await serveExport(page, widget);
+  await page.route(portal + '/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="ja"><script src="' + widget
+        + '/embed.js" data-bot="e06" data-csrf="fixture"></script>' });
+    if (path === base) return request.method() === 'POST'
+      ? route.fulfill({ status: 201, json: { conversationId: chat.split('/').at(-1) } })
+      : route.fulfill({ json: { displayLanguage: 'ja' } });
+    if (path === chat + '/activity') return route.fulfill({ json: { remainingMs: 60000 } });
+    if (path === chat + '/messages') {
+      assert.equal(request.postDataJSON().text, question);
+      submitted = true;
+      return route.fulfill({ status: 202, json: { jobId } });
+    }
+    if (path === chat) return route.fulfill({ json: {
+      remainingMs: 60000,
+      turns: submitted ? [earlier, { jobId, question, status: 'failed', answer: null, answerLanguage: 'en', sources: [] }] : [earlier],
+    } });
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto(portal);
+  await page.getByRole('button', { name: 'サポートに質問', exact: true }).click();
+  const frame = page.frameLocator('iframe');
+  await frame.getByLabel('質問', { exact: true }).fill(question);
+  await frame.getByRole('button', { name: '送信', exact: true }).click();
+  const failure = frame.getByText('An answer could not be generated. Wait a moment and ask again.', { exact: true });
+  await failure.waitFor();
+  assert.equal(await frame.locator('html').getAttribute('lang'), 'ja');
+  assert.equal(await failure.getAttribute('lang'), 'en');
+  const link = frame.getByRole('link', { name: '出典 配送ガイド', exact: true });
+  assert.equal(await link.getAttribute('lang'), 'ja');
+  assert.equal(await link.locator('..').getAttribute('lang'), 'en');
 });
