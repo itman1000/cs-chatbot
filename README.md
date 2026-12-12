@@ -381,6 +381,7 @@ Mailpitを起動したまま `MAILPIT_URL=http://127.0.0.1:8025 pnpm test` を�
 | `workers/answer/`、`workers/ingest/`、`workers/mail/` | 回答生成、原本の取り込み、通知メールの処理。定期処理で未処理のジョブを回収する |
 
 ```sh
+pnpm run lint
 pnpm run check
 pnpm test
 pnpm run build
@@ -393,7 +394,7 @@ pnpm exec wrangler deploy --dry-run --config workers/mail/wrangler.toml
 
 ### GitHub Actionsでの自動テスト
 
-各ブランチへのpush時に、[CI](.github/workflows/ci.yml) が型チェック、Mailpitでのメール受信を含む単体・結合テスト、Next.jsの本番ビルド、Chromeでの利用者切り替えテスト、3つのWorkerのビルドを実行します。外部サービスのAPIキーは不要で、デプロイは行いません。
+各ブランチへのpush時に、[CI](.github/workflows/ci.yml) がOxlintによる静的解析、型チェック、Mailpitでのメール受信を含む単体・結合テスト、Next.jsの本番ビルド、Chromeでの利用者切り替えテスト、3つのWorkerのビルドを実行します。外部サービスのAPIキーは不要で、デプロイは行いません。
 
 GitHubの「Actions」→「CI」で対象のコミットを選び、「テストとビルド」を開くと各ステップの結果を確認できます。同じブランチに続けてpushすると、実行中の古い検証をキャンセルして最新のコミットを検証します。
 

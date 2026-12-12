@@ -76,6 +76,7 @@ function referenceUrl(value: unknown): string {
   const invalid = () => new HttpError(400, 'invalid_reference_url');
   if (typeof value !== 'string') throw invalid();
   const raw = value.trim();
+  // oxlint-disable-next-line no-control-regex -- Reject control characters before the URL parser can strip them.
   if (!/^https?:\/\/[^/?#]/i.test(raw) || /[\\\s\u0000-\u001f\u007f]/u.test(raw)) throw invalid();
   let url: URL;
   try { url = new URL(raw); } catch { throw invalid(); }
@@ -528,6 +529,7 @@ export function createApi({
           }
           const body = data.text;
           if (typeof body !== 'string' || !body.trim() || !body.isWellFormed() ||
+              // oxlint-disable-next-line no-control-regex -- Document text permits tabs and line endings among ASCII controls.
               /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(body))
             throw new HttpError(400, 'invalid_document_text');
           if (new TextEncoder().encode(body).length > textFormat.maxBytes)

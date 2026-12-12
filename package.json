@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "lint": "oxlint --deny-warnings .",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.ts tests/*.test.mjs",
     "test:c01-browser": "pnpm run build && node --test tests/browser/c01-switch.test.mjs",
@@ -42,6 +43,7 @@
     "@types/emscripten": "1.41.5",
     "@types/node": "24",
     "@types/react": "19.3.3",
+    "oxlint": "1.97.0",
     "playwright-core": "1.65.2",
     "typescript": "5.9.3",
     "wrangler": "4.171.0"

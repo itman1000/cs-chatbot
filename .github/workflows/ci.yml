@@ -43,6 +43,9 @@ jobs:
       - name: 依存パッケージのインストール
         run: pnpm install --frozen-lockfile
 
+      - name: JavaScript・TypeScriptのLint
+        run: pnpm run lint
+
       - name: TypeScriptの型チェック
         run: pnpm run check
 
