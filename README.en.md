@@ -120,3 +120,8 @@ pnpm run build
 [GitHub Actions](./.github/workflows/ci.yml) runs type checking, automated tests, the production build, a Chrome test for switching users, and builds for all three Workers. To run the browser test locally with Chrome installed, use `pnpm run test:c01-browser`.
 
 For more detail, see the [system design](./システム設計書.md) and [acceptance test specification](./受け入れテスト仕様書.md), both in Japanese.
+
+
+https://github.com/user-attachments/assets/1fea5cd2-4d53-4507-8083-8594edcb78ef
+
+
