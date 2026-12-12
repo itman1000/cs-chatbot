@@ -46,6 +46,7 @@ export async function extractSections(
   } catch {
     throw new InvalidOriginal('invalid_utf8');
   }
+  // oxlint-disable-next-line no-control-regex -- Treat ASCII controls other than tabs and line endings as binary content.
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(source)) throw new InvalidOriginal('binary_file');
   return textSections(source, /\.txt$/i.test(filename));
 }

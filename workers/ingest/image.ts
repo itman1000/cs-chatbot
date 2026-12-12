@@ -69,7 +69,7 @@ export function imageOcr(env: {
         typeof part.label !== 'string' ||
         typeof part.text !== 'string' ||
         !part.text.trim() ||
-        /\x00/.test(part.location + part.locationEn + part.label + part.text)
+        (part.location + part.locationEn + part.label + part.text).includes('\0')
       )
         throw new OcrError('invalid_image_ocr');
       const label = part.label.trim();

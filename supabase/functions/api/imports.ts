@@ -35,7 +35,8 @@ export async function changeImport({
     if (
       typeof filename !== 'string' ||
       filename.length > 180 ||
-      /[\/\\\x00-\x1f\x7f]/u.test(filename) ||
+      // oxlint-disable-next-line no-control-regex -- Filenames must be free of path separators and ASCII controls.
+      /[/\\\x00-\x1f\x7f]/u.test(filename) ||
       !format ||
       typeof title !== 'string' ||
       !title.trim() ||

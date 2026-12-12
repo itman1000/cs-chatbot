@@ -81,7 +81,7 @@ const identifierAfterLabel = new RegExp([
   String.raw`|(?:${englishIdentifierLabel}|${japaneseIdentifierLabel})\s+)(${identifierList}|[^\s、。,;]+)`,
 ].join(''), 'giu');
 const prefixedIdentifier = new RegExp(String.raw`\b((?:ord(?:er)?|inv|cust|acct|ticket|ref)[-_ #]*${identifierWithNumber}${identifierValue})`, 'giu');
-const emailAddress = /([\p{L}\p{M}\p{N}!#$%&'*+\/=?^_`{|}~.-]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)*/gu;
+const emailAddress = /([\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~.-]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)*/gu;
 
 const privateLabel = new RegExp([
   String.raw`(?<address>\b(?:(?:billing|shipping|street|home|mailing|postal)\s+)?address\s*(?:is\b|['’]s\b|[:=]|$)|\bi\s+(?:live|reside)\s+at\b|(?:配送先|発送先|請求先)?ご?住所\s*(?:は|が|[:=]|$))`,
