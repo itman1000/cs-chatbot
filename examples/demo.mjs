@@ -132,8 +132,9 @@ async function demoAdmin(request, path) {
     }
     for (const [key, until] of adminSessions) if (until <= Date.now()) adminSessions.delete(key);
     const token = randomUUID();
-    adminSessions.set(token, Date.now() + 3600000);
-    return Response.json({ token });
+    const expiresAt = Date.now() + 3600000;
+    adminSessions.set(token, expiresAt);
+    return Response.json({ token, expiresAt });
   }
   if (path === '/api/admin/logout' && request.method === 'POST') {
     adminSessions.delete(request.headers.get('authorization')?.replace(/^Bearer /, ''));

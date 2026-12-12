@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { BotWorkspace, type AdminRequest } from './workspace';
 import { adminRequestError, AdminRequestFailure } from './request-error';
 import { adminLoginPath } from './navigation';
+import { demoSessionKey, readDemoSession, removeDemoSession, saveDemoSession } from './demo-session';
 import './admin.css';
 
 const project = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,7 +16,8 @@ const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const apiBase = project ? project.replace(/\/$/, '') + '/functions/v1/api' : '/api';
 const adminLanguageKey = 'cs.admin.language';
 const pendingLanguageKey = 'cs.admin.language.pending';
-type AdminSession = { token: string; user: string };
+type AdminSession = { token: string; user: string; expiresAt?: number };
+const expiredMessage = 'ログインの有効期限が切れました。もう一度ログインしてください。';
 
 export default function AdminPage() {
   const [mode, setMode] = useState<'loading' | 'demo' | 'supabase' | 'unconfigured'>('loading');
@@ -59,15 +61,31 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!project || !publishableKey) {
-      setMode(
-        !project && !publishableKey && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
-          ? 'demo'
-          : 'unconfigured',
-      );
-      return;
+      if (project || publishableKey || !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+        setMode('unconfigured');
+        return;
+      }
+      function restoreDemoSession() {
+        const saved = readDemoSession();
+        if (saved?.expiresAt !== undefined && saved.expiresAt <= Date.now()) {
+          removeDemoSession(saved.token);
+          updateSession(null);
+          setMessage({ role: 'alert', text: expiredMessage });
+        } else {
+          updateSession(saved && { ...saved, user: 'demo-admin' });
+          setMessage(null);
+        }
+      }
+      function storageChanged(event: StorageEvent) {
+        if (event.key === demoSessionKey || event.key === null) restoreDemoSession();
+      }
+      window.addEventListener('storage', storageChanged);
+      restoreDemoSession();
+      setMode('demo');
+      return () => window.removeEventListener('storage', storageChanged);
     }
     const supabase = createClient(project, publishableKey, {
-      auth: { persistSession: false, flowType: 'implicit' },
+      auth: { persistSession: true, flowType: 'implicit' },
     });
     client.current = supabase;
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
@@ -80,29 +98,59 @@ export default function AdminPage() {
     });
     return () => {
       data.subscription.unsubscribe();
+      void supabase.auth.dispose();
       client.current = null;
     };
   }, [updateSession]);
 
+  useEffect(() => {
+    if (!session?.expiresAt) return;
+    const timer = window.setTimeout(() => {
+      if (currentSession.current?.token !== session.token) return;
+      removeDemoSession(session.token);
+      updateSession(null);
+      setMessage({ role: 'alert', text: expiredMessage });
+    }, session.expiresAt - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [session, updateSession]);
+
   const request: AdminRequest = useCallback(async (path, body, signal) => {
-    const token = currentSession.current?.token ?? '';
-    const headers: Record<string, string> = { authorization: 'Bearer ' + token };
+    const active = currentSession.current;
+    const headers: Record<string, string> = {};
     if (publishableKey) headers.apikey = publishableKey;
     if (body !== undefined) headers['content-type'] = 'application/json';
     function requestFailed(error: unknown): never {
       if (signal?.aborted) throw error;
       throw new AdminRequestFailure(503, adminRequestError(503, '', path, !project));
     }
-    const res = await fetch(apiBase + path, {
+    const send = (token: string) => fetch(apiBase + path, {
       method: body === undefined ? 'GET' : 'POST',
-      headers,
+      headers: { ...headers, authorization: 'Bearer ' + token },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
       signal,
     }).catch(requestFailed);
-    if (res.status === 401 && token === currentSession.current?.token) {
-      updateSession(null);
-      setMessage({ role: 'alert', text: 'ログインの有効期限が切れました。もう一度ログインしてください。' });
+    let res = await send(active?.token ?? '');
+    const auth = client.current?.auth;
+    if (res.status === 401 && active && !signal?.aborted) {
+      if (auth) {
+        // A sleeping tab can send an old access token while its session is still valid.
+        const { data, error } = await auth.getSession();
+        if (error && currentSession.current) requestFailed(error);
+        const latest = data.session;
+        if (!latest && !error && currentSession.current?.token === active.token) {
+          updateSession(null);
+        } else if (latest?.user.id === active.user && currentSession.current?.user === active.user) {
+          if (latest.access_token !== active.token) res = await send(latest.access_token);
+          if (res.status === 401 && currentSession.current?.token === latest.access_token) {
+            await auth.signOut({ scope: 'local' });
+          }
+        }
+      } else if (active.token === currentSession.current?.token) {
+        removeDemoSession(active.token);
+        updateSession(null);
+      }
+      if (!currentSession.current) setMessage({ role: 'alert', text: expiredMessage });
     }
     if (!res.ok) {
       const { error } = await res.json().catch(() => ({}));
@@ -126,8 +174,9 @@ export default function AdminPage() {
           setMessage({ role: 'alert', text: '管理者用パスワードを確認してください。' });
           return;
         }
-        const { token } = await res.json();
-        updateSession({ token, user: 'demo-admin' });
+        const { token, expiresAt } = await res.json();
+        saveDemoSession({ token, expiresAt });
+        updateSession({ token, expiresAt, user: 'demo-admin' });
         setCredential('');
       } else if (client.current) {
         const { error } = await client.current.auth.signInWithOtp({
@@ -150,16 +199,19 @@ export default function AdminPage() {
     setBusy(true);
     try {
       if (mode === 'demo') {
+        const token = currentSession.current?.token;
+        if (!token) return;
         const res = await fetch('/api/admin/logout', {
           method: 'POST',
-          headers: { authorization: 'Bearer ' + currentSession.current?.token },
+          headers: { authorization: 'Bearer ' + token },
         });
         if (!res.ok) throw new Error();
+        removeDemoSession(token);
+        if (currentSession.current?.token === token) updateSession(null);
       } else {
         const result = await client.current?.auth.signOut({ scope: 'local' });
         if (result?.error) throw new Error();
       }
-      updateSession(null);
       setMessage(null);
     } catch {
       setMessage({ role: 'alert', text: 'ログアウトできませんでした。もう一度お試しください。' });

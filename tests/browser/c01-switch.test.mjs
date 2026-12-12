@@ -14,13 +14,83 @@ async function serveExport(page, widget) {
   });
 }
 
+test('C15: 管理セッションをタブ間で共有し、ログアウトと失効を全タブに反映する', { timeout: 30000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  context.setDefaultTimeout(5000);
+  const origin = 'http://127.0.0.1:4101', bot = randomUUID(), documentId = randomUUID();
+  const url = origin + '/admin/?bot=' + bot + '&document=' + documentId;
+  const documentTitle = '配送料のご案内';
+  let token;
+  await serveExport(context, origin);
+  await context.route(origin + '/api/admin/session', route => {
+    token = randomUUID();
+    return route.fulfill({ json: { token, expiresAt: Date.now() + 3600000 } });
+  });
+  await context.route(origin + '/api/admin/logout', route => {
+    assert.equal(route.request().headers().authorization, 'Bearer ' + token);
+    token = undefined;
+    return route.fulfill({ status: 204 });
+  });
+  await context.route(origin + '/api/admin/bots**', route => {
+    if (!token || route.request().headers().authorization !== 'Bearer ' + token) {
+      return route.fulfill({ status: 401, json: { error: 'unauthorized' } });
+    }
+    if (route.request().url().endsWith('/admin/bots')) {
+      return route.fulfill({ json: { bots: [{ id: bot, name: '青波便' }] } });
+    }
+    const doc = { id: documentId, title: documentTitle, kind: 'file', version: 1, published: true };
+    if (route.request().url().endsWith('/documents')) return route.fulfill({ json: [doc] });
+    assert.ok(route.request().url().endsWith('/documents/' + documentId + '?view=summary'));
+    return route.fulfill({ json: doc });
+  });
+
+  const original = await context.newPage(), copy = await context.newPage();
+  const loginField = page => page.getByLabel('管理者用パスワード');
+  const detail = page => page.getByRole('heading', { name: documentTitle, exact: true });
+  async function signIn(page) {
+    await loginField(page).fill('demo');
+    await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+    await detail(page).waitFor();
+  }
+  await original.goto(url);
+  await signIn(original);
+  await copy.goto(original.url());
+  await detail(copy).waitFor();
+  await original.reload();
+  await detail(original).waitFor();
+
+  await copy.getByRole('button', { name: 'ログアウト' }).click();
+  await Promise.all([loginField(original).waitFor(), loginField(copy).waitFor()]);
+  await original.reload();
+  await loginField(original).waitFor();
+  await signIn(original);
+  await detail(copy).waitFor();
+
+  // A server restart revokes the session before the browser's saved deadline.
+  token = undefined;
+  await original.reload();
+  await Promise.all([loginField(original).waitFor(), loginField(copy).waitFor()]);
+  await copy.reload();
+  await loginField(copy).waitFor();
+
+  await context.clock.install();
+  await signIn(copy);
+  await detail(original).waitFor();
+  await context.clock.fastForward(3600001);
+  await Promise.all([loginField(original).waitFor(), loginField(copy).waitFor()]);
+  assert.equal(original.url(), url);
+  assert.equal(copy.url(), url);
+});
+
 test('管理ヘッダーの言語選択とログアウトは日英とも横幅に合わせて配置する', async t => {
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   const page = await browser.newPage();
   const origin = 'http://127.0.0.1:4101';
   await serveExport(page, origin);
-  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token', expiresAt: Date.now() + 3600000 } }));
   await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [], canCreate: false } }));
   await page.goto(origin + '/admin/');
   await page.getByLabel('管理者用パスワード').fill('demo');
@@ -54,7 +124,7 @@ test('E01: ログイン画面で選んだ言語を管理画面に引き継ぐ', 
   page.setDefaultTimeout(5000);
   const origin = 'http://127.0.0.1:4101';
   await serveExport(page, origin);
-  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token', expiresAt: Date.now() + 3600000 } }));
   await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [], canCreate: false } }));
   await page.route(origin + '/api/admin/logout', route => route.fulfill({ status: 204 }));
   await page.goto(origin + '/admin/');
@@ -104,7 +174,7 @@ test('ファイル取り込みと再アップロードの選択欄は管理画�
   };
   const botApi = origin + '/api/admin/bots/' + bot;
   await serveExport(page, origin);
-  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token' } }));
+  await page.route(origin + '/api/admin/session', route => route.fulfill({ json: { token: 'demo-token', expiresAt: Date.now() + 3600000 } }));
   await page.route(origin + '/api/admin/bots', route => route.fulfill({ json: { bots: [{ id: bot, name: 'Test bot' }] } }));
   await page.route(botApi + '/documents', route => route.fulfill({ json: [] }));
   await page.route(botApi + '/imports', route => route.fulfill({ json: [draft] }));
