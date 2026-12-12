@@ -159,7 +159,7 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
   const delayed = Promise.withResolvers(), release = Promise.withResolvers(), finished = Promise.withResolvers();
   t.after(() => release.resolve());
   const turns = new Map();
-  let session, shownPending = false;
+  let session, holdLateAnswer = false;
   await serveExport(page, widget);
   await page.route(portal + '/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
@@ -197,14 +197,13 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
     }
     if (path !== chat || req.method() !== 'GET') return route.fulfill({ status: 404, json: {} });
     const turn = turns.get(session.chat);
-    if (turn && session.user === 'あおい' && shownPending) {
+    if (turn && session.user === 'あおい' && holdLateAnswer) {
       delayed.resolve();
       await release.promise;
       await route.fulfill({ json: { turns: [{ ...turn, status: 'answered', answer: lateAnswer }], remainingMs: 60000 } });
       finished.resolve();
       return;
     }
-    if (turn && session.user === 'あおい') shownPending = true;
     return route.fulfill({ json: { turns: turn ? [turn] : [], remainingMs: 60000 } });
   });
 
@@ -220,7 +219,7 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
   async function ask(frame, question) {
     await frame.getByLabel('質問', { exact: true }).fill(question);
     await frame.getByRole('button', { name: '送信', exact: true }).click();
-    await frame.getByText(question, { exact: true }).waitFor();
+    await frame.getByRole('region', { name: '会話', exact: true }).getByText(question, { exact: true }).waitFor();
   }
   await page.goto(portal);
   const first = await openChat('あおい');
@@ -230,6 +229,9 @@ test('C01: 回答待ちでログアウトしても次の利用者に前の本文
   await page.keyboard.press('Space');
   await first.locator('h1:focus').waitFor();
   await ask(first, oldQuestion);
+  // The browser can discard a snapshot when a newer read is in flight.
+  // Hold a response only after the pending question has rendered.
+  holdLateAnswer = true;
   await delayed.promise;
   await page.getByRole('button', { name: 'ログアウト' }).click();
   await page.getByRole('button', { name: 'ひかりでログイン' }).waitFor();
